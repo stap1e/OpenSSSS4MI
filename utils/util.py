@@ -445,7 +445,7 @@ class GACE(torch.nn.CrossEntropyLoss):
         inp = inp.contiguous()
         inp = inp.view(-1, self.n_classes)
         target = target.view(-1,)
-        res = super(GACE, self).forward(inp, target)      
+        res = super(GACE, self).forward(inp, target)
   
   
         n_instance = np.prod(res.shape)
@@ -540,7 +540,7 @@ class GACE_new(torch.nn.CrossEntropyLoss):
         inp = inp.contiguous()
         inp = inp.view(-1, self.n_classes)
         target = target.view(-1,)
-        res = super(GACE, self).forward(inp, target)      
+        res = super(GACE_new, self).forward(inp, target)
   
   
         n_instance = np.prod(res.shape)
