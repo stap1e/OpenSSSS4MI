@@ -6,9 +6,53 @@ OpenSSSS4MI is a lightweight, high-throughput PyTorch framework for 3D semi-supe
 
 ---
 
+## Research Roadmap
+
+Our research follows a progressive, evidence-driven 4-stage pipeline — starting from a strong baseline, dissecting gradient dynamics, exploring orthogonal masking mechanisms, and synthesizing a principled SSL algorithm without blind module stacking:
+
+```mermaid
+flowchart TD
+    S1("<b>Stage 1 · Strong Baseline</b><br/>EMA · CPS · GALoss<br/><i>确定最合适的基本学习系统</i>")
+    S2("<b>Stage 2 · Gradient Mechanism</b><br/>正确监督 · 缺失监督 · 真实数据覆盖<br/><i>研究什么梯度值得学习</i>")
+    S3A("<b>Stage 3A · Target Masking</b><br/><i>改变模型应该学习什么</i>")
+    S3B("<b>Stage 3B · Evidence Masking</b><br/><i>改变模型依靠什么学习</i>")
+    S4("<b>Stage 4 · New SSL Algorithm</b><br/><i>根据实验结果选择有效机制，不预先堆叠模块</i>")
+
+    S1 --> S2
+    S2 --> S3A
+    S2 --> S3B
+    S3A --> S4
+    S3B --> S4
+
+    classDef stage1 fill:#EEF6FF,stroke:#3B82F6,stroke-width:1.5px,color:#1E3A8A;
+    classDef stage2 fill:#ECFEFF,stroke:#0891B2,stroke-width:1.5px,color:#164E63;
+    classDef stage3a fill:#F5F3FF,stroke:#7C3AED,stroke-width:1.5px,color:#4C1D95;
+    classDef stage3b fill:#FFF7ED,stroke:#EA580C,stroke-width:1.5px,color:#7C2D12;
+    classDef stage4 fill:#ECFDF5,stroke:#059669,stroke-width:2px,color:#064E3B;
+
+    class S1 stage1;
+    class S2 stage2;
+    class S3A stage3a;
+    class S3B stage3b;
+    class S4 stage4;
+```
+
+| Stage | Focus | Core Elements | Core Question / Goal |
+| :---: | :--- | :--- | :--- |
+| **Stage 1** | **Strong Baseline** | `EMA` · `CPS` · `GALoss` | 确定最合适的基本学习系统 *(Establish the strongest foundational SSL system)* |
+| **Stage 2** | **Gradient Mechanism** | 正确监督 · 缺失监督 · 真实数据覆盖 | 研究什么梯度值得学习 *(Understand which supervision gradients are worth learning)* |
+| **Stage 3A** | **Target Masking** | 输出 / 标签空间掩码机制 | 改变模型应该学习什么 *(Control what targets the model should learn)* |
+| **Stage 3B** | **Evidence Masking** | 输入 / 特征证据掩码机制 | 改变模型依靠什么学习 *(Control what visual evidence the model relies on)* |
+| **Stage 4** | **New SSL Algorithm** | 基于实验证据的机制组合 | 根据实验结果选择有效机制，不预先堆叠模块 *(Synthesize verified mechanisms cleanly)* |
+
+---
+
 ## Key Features
 
-- **3D Semi-Supervised Segmentation (`FixMatch`)**: Student–Teacher EMA pseudo-labeling with weak/strong 3D consistency regularization, supervised CE + vectorized Soft Dice loss, and optional `--asU` mode.
+- **3D Semi-Supervised Paradigms**:
+  - **FixMatch (`ema_teacher`)** — Student–Teacher EMA pseudo-labeling with weak/strong 3D consistency (`semi/FixMatch.py`).
+  - **CPS (`cps`)** — Original Cross Pseudo Supervision between two differently initialized 3D U-Nets without confidence thresholding, single-model evaluation (`semi/CPS.py`).
+  - **NoTS (`no_ts`)** — Not Teacher-Student single-model FixMatch where the student itself generates pseudo labels on weak views to supervise strong views (`semi/NoTS.py`).
 - **High-Throughput GPU Training Pipeline**:
   - **Automatic Mixed Precision (`--amp`)**: Automatically selects `bfloat16` (or `float16` with `GradScaler`) for 3D convolutions while keeping softmax, CE/Dice losses, and volume reductions in `float32` for numerical stability.
   - **Merged Student Forward Pass**: Concatenates labeled and strong-augmented unlabeled batches in a single forward pass (valid under sample-independent `InstanceNorm3d`) to improve GPU utilization.
@@ -30,9 +74,12 @@ OpenSSSS4MI/
 ├── models/
 │   └── model.py        # 3D U-Net & semi-supervised segmentation architectures
 ├── scripts/
-│   └── FixMatch.sh     # Multi-seed / multi-dataset launch script with NUMA binding
+│   ├── FixMatch.sh              # Multi-seed / multi-dataset launch script with NUMA binding
+│   └── run_flare10_ablation.sh  # Auto GPU-selecting launcher for FixMatch / CPS / NoTS ablation
 ├── semi/
-│   └── FixMatch.py     # FixMatch 3D training & validation entry point
+│   ├── FixMatch.py              # EMA Teacher baseline thin entrypoint
+│   ├── CPS.py                   # Original CPS thin entrypoint (no conf thresh, single-net eval)
+│   └── NoTS.py                  # Not Teacher-Student thin entrypoint (student weak->strong)
 └── utils/
     ├── classes.py      # Organ class definitions (AMOS, FLARE22, Synapse, etc.)
     ├── compute.py      # Hardware/run-stamp & compute reporting utilities
@@ -40,6 +87,7 @@ OpenSSSS4MI/
     ├── defaults.py     # Default checkpoint path, device, seed, determinism
     ├── efficient.py    # SemiOrgan dataset, hyperslab crop, TwoStreamBatchSampler
     ├── model_process.py# Weight initialization & legacy U-Net blocks
+    ├── semi_runner.py  # Shared semi-supervised training/validation engine
     ├── transform_3d.py # 3D CPU/vectorized/GPU augmentations & tensor conversion
     ├── util.py         # Vectorized DiceLoss, logging helpers, AverageMeter
     └── val.py          # Chunked 3D sliding-window inference, Dice & HD95 metrics
@@ -109,7 +157,21 @@ python semi/FixMatch.py \
 
 ### Batch Launch Script (Linux)
 
-[scripts/FixMatch.sh](scripts/FixMatch.sh) runs multiple seeds and datasets sequentially with automatic NUMA CPU/memory binding:
+Run the **FLARE10 (`seed=2026`)** 3-way ablation (`FixMatch` vs `CPS` vs `NoTS`) with automatic idle GPU selection, NUMA binding, and automatic Markdown comparison summary:
+
+```bash
+# Auto-pick up to 3 idle GPUs (default: FLARE10, seed=2026)
+bash scripts/run_flare10_ablation.sh
+
+# Manually specify 3 GPUs for parallel execution, or 1 GPU for queued execution
+bash scripts/run_flare10_ablation.sh --gpus 0,1,2
+bash scripts/run_flare10_ablation.sh --gpus 5
+
+# Preview selected GPUs and commands without launching
+bash scripts/run_flare10_ablation.sh --dry-run
+```
+
+[scripts/FixMatch.sh](scripts/FixMatch.sh) also supports multi-seed / multi-dataset FixMatch sweeps:
 
 ```bash
 bash scripts/FixMatch.sh 0 /path/to/checkpoints
@@ -129,8 +191,10 @@ bash scripts/FixMatch.sh 0 /path/to/checkpoints
 | `--amp` / `--no-amp` | `--amp` | Enable/disable AMP mixed precision for training and validation. |
 | `--amp_dtype` | `auto` | `auto` (prefers `bf16`, falls back to `fp16` + `GradScaler`), `bf16`, or `fp16`. |
 | `--gpu_aug` / `--no-gpu_aug` | `--gpu_aug` | Run 3D strong augmentations batched on GPU instead of CPU workers. |
+| `--pseudo_eval` / `--no-pseudo_eval` | `--pseudo_eval` | Temporarily disable Dropout (`eval()`) during `no_grad` pseudo-label generation in `NoTS` / `CPS`. |
+| `--summary_file` | `None` | Optional extra JSON path to export run summary metrics for comparison reports. |
 | `--compute_hd95` / `--no-compute_hd95` | `--compute_hd95` | Compute HD95 in addition to Dice on the last 3 validation epochs. |
-| `--loss_u_weight` | `0.1` | Weight applied to the unlabeled consistency loss. |
+| `--loss_u_weight` | `1.0` | Weight applied to the unlabeled consistency loss. |
 | `--asU` / `--asU_time` | `False` / `0` | Treat labeled samples as unlabeled (EMA pseudo-labels) starting at `--asU_time`. |
 | `--deterministic` | `False` | Enable deterministic cuDNN (disables `cudnn.benchmark`). |
 | `SEMIORGAN_CACHE_GB` *(env)* | `16` | RAM budget (GB) for preloading dataset splits into memory (`0` disables preloading). |
