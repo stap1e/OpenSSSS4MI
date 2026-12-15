@@ -1,0 +1,12 @@
+# Base runtime. Install a matching PyTorch + torchvision pair first (see README).
+# Lower bounds are compatibility recommendations, not a tested lockfile.
+torch>=2.3,<3
+torchvision>=0.18,<1
+numpy>=1.24,<3
+scipy>=1.10,<2
+h5py>=3.8,<4
+PyYAML>=6,<7
+tqdm>=4.64,<5
+Pillow>=9.5
+einops>=0.6,<1
+tensorboard>=2.12,<3

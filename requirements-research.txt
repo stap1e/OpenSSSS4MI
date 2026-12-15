@@ -1,5 +1,7 @@
-# Install after the base PyTorch environment described in README.md
-pytest>=7
-matplotlib>=3.6
-pandas>=1.5
-openpyxl>=3.1
+# Install after selecting the platform-specific torch/torchvision build.
+-r requirements.txt
+pytest>=7,<10
+matplotlib>=3.6,<4
+pandas>=1.5,<4
+openpyxl>=3.1,<4
+# Optional: opencv-python-headless for accelerated blur_3d; install separately.
