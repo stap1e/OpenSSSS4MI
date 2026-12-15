@@ -6,7 +6,7 @@ OpenSSSS4MI is a lightweight, high-throughput PyTorch framework for 3D semi-supe
 
 ---
 
-## 六个研究方向与快速验证
+## 研究方向与快速验证
 
 所有示例从仓库根目录执行。首次使用请查看[本地配置](#local-configuration)。仓库仅发布示例 YAML，正式实验参数保存在 Git 忽略的同名本地文件中。
 
@@ -20,6 +20,8 @@ OpenSSSS4MI is a lightweight, high-throughput PyTorch framework for 3D semi-supe
 | ThreshGuide · 如何按器官校准伪标签阈值？ | [训练](semi/ThreshGuide.py) · [消融](semi/ThreshGuide_ablation.py) | [共享 Dice 阈值搜索](semi/thresholds.py) |
 | Voxel Detox · 哪些体素的梯度值得抑制？ | [训练](semi/FixMatch_detox.py) · [离线评估](semi/experiments/eval_fixmatch_detox_offline.py) | [门控、分歧与梯度裁剪](semi/experiments/common/voxel_detox.py) |
 | LoopUNet · 循环深度和独立参数各贡献多少？ | [训练](methods/LoopUNet.py) · [逐轮评估](scripts/eval_recurrent_unet_steps.py) | [循环网络](models/recurrent_unet_3d.py) · [容量对照](models/unet_3d_capacity.py) |
+| SCD-Head · 置信度能否脱离特征范数与类权重范数？ | [第一阶段实验](docs/SCD_HEAD_STAGE1_EXPERIMENTS.md) · [配对训练](semi/FixMatchSCD.py) · [启动脚本](scripts/run_scd_head_ablation.sh) | [头的实现](models/model.py) · [共享训练循环](utils/semi_runner.py) |
+| MoE-Head · 多个线性分类头如何分工与输入相关融合？ | [设计](docs/MOE_HEAD_EXPERIMENT_DESIGN.md) · [训练](semi/FixMatchMoE.py) · [启动脚本](scripts/run_moe_head_ablation.sh) | [MoE 头](models/moe_head.py) · [实验记录](docs/MOE_HEAD_EXPERIMENT_RECORD.md) |
 
 ### 第一次使用
 
@@ -45,7 +47,7 @@ bash scripts/run_loop_unet.sh --arms L1,L2 --device cuda:0 --cli_dataset FLARE10
 
 [可编辑的七页 draw.io 图源](docs/figures/research.drawio) · [图生成脚本](scripts/render_research_diagrams.py) · [数值验证记录](docs/fixmatch_parity.md)
 
-图中每行从左向右阅读，纵向箭头表示跨分支依赖。灰色为输入，蓝色为学生，橙色为教师，绿色为算法操作，红色为损失或评价。六个研究方向可以分别运行。
+图中每行从左向右阅读，纵向箭头表示跨分支依赖。灰色为输入，蓝色为学生，橙色为教师，绿色为算法操作，红色为损失或评价。图中六个研究方向可以分别运行。SCD-Head 的运行方式见[实验手册](docs/research_guide_zh.md#scd-head)，对照设计与判读规则见[第一阶段实验](docs/SCD_HEAD_STAGE1_EXPERIMENTS.md)。MoE-Head 见[实验手册](docs/research_guide_zh.md#moe-head)、[实验设计](docs/MOE_HEAD_EXPERIMENT_DESIGN.md) 与[记录](docs/MOE_HEAD_EXPERIMENT_RECORD.md)。
 
 ### 00 · FixMatch 共同基线
 

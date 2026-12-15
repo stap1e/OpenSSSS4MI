@@ -1,4 +1,4 @@
-# 六个研究方向的实验手册
+# 研究方向的实验手册
 
 [返回 README](../README.md) · [U-Gain V2 规格](U_GAIN_MECHANISM_V2_ALGORITHM_SPEC.md) · [LoopUNet 对照设计](loop_unet.md)
 
@@ -102,6 +102,73 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_recurre
 ```
 
 L1 与 L2 比较共享网络的循环次数，L2 与 L5 比较共享和非共享参数，L6 与 L8 分别反馈预测或只更新瓶颈。另有 [直接编码器与解码器循环](recurrent_unet_supervised.md)，通过 `recurrent_unet` 和 `stacked_unet` 进行配对。报告训练深度、评估深度、归一化、参数量、计算量、峰值显存与病例配对差异。全监督和 FixMatch 模式分开汇总。
+
+## SCD-Head
+
+[训练入口](../semi/FixMatchSCD.py) 只替换分类头（`models/model.py` 中的 `WeightNormHead` 和 `SCDHead`）。数据顺序、增强、AMP、AdamW、多项式学习率、EMA 和验证都与 `semi/FixMatch.py` 共用 [训练循环](../utils/semi_runner.py)。对照设计、特征梯度分析和判读规则见[第一阶段实验](SCD_HEAD_STAGE1_EXPERIMENTS.md)。
+
+| ID | `--head` | 体素 i、类别 c 的 logit | 尺度 s |
+|---|---|---|---|
+| A0 | `linear` | `w_cᵀ f_i + b_c` | 无。对照，与 FixMatch 逐步相同 |
+| A1 | `w_norm_linear` | `w_cᵀ f_i / ‖w_c‖ + b_c` | 无 |
+| A2 | `scd_fixed` | `s · (w_cᵀ f_i) / (‖w_c‖ ‖f_i‖)` | 固定为 `--scd_scale_init` |
+| A3 | `scd` | 同上 | 可学习，恒为正 |
+
+`--head` 也接受 ID（`A0` 到 `A3`，不分大小写）。
+
+```bash
+# 默认 A0 到 A3，FLARE10，种子 2026，阈值取数据集 YAML 的 0.95，自动选择空闲 GPU。加 --dry-run 只打印命令
+bash scripts/run_scd_head_ablation.sh --python /path/to/env/bin/python
+# 四个臂、三个种子，在 GPU 5 和 6 上排队
+bash scripts/run_scd_head_ablation.sh --gpus 5,6 --seeds 2026,1024,2027
+# 接受率匹配：在 0.95 之外再扫四个阈值（0.95 的运行沿用上一条命令的结果），随后离线匹配
+bash scripts/run_scd_head_ablation.sh --python /path/to/env/bin/python --arms A0,A3 --thresholds 0.8,0.9,0.98,0.99
+python scripts/scd_acceptance_match.py --ckpt-root ./checkpoints/SCD_Head --seeds 2026 --arms A3 --thresholds yaml,0.8,0.9,0.98,0.99
+# 单次运行。--conf_thresh 覆盖 YAML 的阈值，运行目录随之带上自己的 thresh 标签
+python semi/FixMatchSCD.py --cli_dataset FLARE10 --device cuda:1 --head A3 --exp scd_check
+# CPU 回归
+CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_scd_head.py
+```
+
+同一个种子下，四种头的编码器、解码器和类权重初值逐位相同，只有头的函数形式不同。A2、A3 的余弦相似度落在 `[-1, 1]`，logit 不超过 `s`，体素的置信度只由特征与各类权重的夹角决定：增大特征范数或类权重范数不再能单独抬高某个体素的置信度。`s` 是全局标量，仍能整体升降置信度，所以它本身就是需要观察的量。尺度参数不做权重衰减，头内计算固定使用 fp32。
+
+1. 初值不宜过大。随机初始化的方向在 `s` 较大时同样越过 0.95。FLARE10 种子 2026、前 150–250 次迭代的探针（不是完整训练）中，首个弱视图批次上的初始入选率在 `s=8` 时为 0，`s=12` 约 1%，`s=16` 约 6%，`s=30` 约 33%。因此默认初值取 8：`s=8` 起步时前 25 次迭代的入选率为 66%，全是背景，与线性头的 30% 属同一类；`s=12` 及以上起步时，前 25 次迭代混入随机方向给出的伪标签（`s=30` 时前景占 2.8%），监督损失也被抬高（1.52 对线性头的 0.95）。`s` 在 Adam 下移动很慢，初值会影响前几百次迭代：从 8 起步约 50 次迭代到 7 附近，从 4 起步 150 次迭代升到 6.5，从 12 起步 150 次迭代才降到 10.1。换数据集或阈值时，先看第一个 epoch 的 `epoch/select_rate` 与 `epoch/scd_scale_ema`。
+2. `epoch/select_rate` 是教师在弱视图上置信度不低于 `conf_thresh` 的体素比例，`epoch/select_fg_share` 是这些体素中非背景的比例，按每个批次 1/32 的抽样体素估计。若 `scd` 的 `s` 持续上升且入选率同步上升，说明置信度的膨胀从特征范数转移到了全局尺度上。
+3. 比较各臂的 `epoch/feat_norm_mean` 与 `epoch/head_w_norm_mean`。线性头和 `w_norm_linear` 的特征范数直接进入 logit；`w_norm_linear` 和两个余弦头的类权重先归一化再使用，记录的原始范数只用于与线性头对照，不进入 logit；余弦头里特征范数只影响梯度。`epoch/scd_scale` 是每个 epoch 的学生尺度均值，`epoch/scd_scale_ema` 是 epoch 末的教师尺度。TensorBoard 逐 epoch 保存，每次运行目录下的 `epoch_metrics.csv` 是同样的逐 epoch 数值，`summary.json` 保存末期的值。
+4. `scd` 与 `scd_fixed` 的差别是尺度能否自适应。先跑 `scd` 并读取末期的 `s`，再把它作为 `scd_fixed` 的 `--scale`。
+5. 更换头、尺度、阈值、协议或 λ 都使用新的 `--exp`。脚本按臂、尺度、阈值和种子生成实验名，已完成的运行会跳过，中断的运行从 `latest.pth` 续训。汇总表给出最优 Dice、末期尺度、入选率、特征范数和类权重范数，多种子时另附均值与标准差。
+
+## MoE-Head
+
+[训练入口](../semi/FixMatchMoE.py) 只替换分类头（`models/moe_head.py` 的 `MoEHead`），数据顺序、增强、AMP、AdamW、多项式学习率、EMA 和验证仍由 [共享训练循环](../utils/semi_runner.py) 管理；[启动脚本](../scripts/run_moe_head_ablation.sh) 按 arm × seed 配对运行。问题、假设、判读规则与预注册判据见 [MoE 实验设计](MOE_HEAD_EXPERIMENT_DESIGN.md)；环境、已执行的检查/冒烟/探针数字与默认值决策见 [实验记录](MOE_HEAD_EXPERIMENT_RECORD.md)。它与 SCD-Head 是两条独立研究线，共用数据划分与训练循环，但各有入口、实验名和运行目录。
+
+| `--head` | 融合 | 初始函数（`variance`，全通道） |
+|---|---|---|
+| `single` | 基线线性头 | H0：`unet_3D_wtcls` 原分类卷积 |
+| `avg` | K 个线性头直接平均 | H1：`(1/√K) Σ z_k` |
+| `concat` | K 个头 logits 拼接后线性组合 | H2：组合器初值 `(1/√K)[I\|…\|I]`，输出同左 |
+| `split` | 16 通道分 4 组、各组分类后求和 | H3：`Σ z_k`（强制 `grouped`，每块 4 通道） |
+| `adaptive` | 逐体素门控 `α = softmax((U f + c)/τ)` 加权 | H4：主臂，`(1/√K) Σ z_k`，`α ≡ 1/K` |
+
+`--head` 也接受别名（`linear→single`、`average→avg`、`concatenate→concat`、`split4→split`、`moe→adaptive`）。`--num_heads` 默认 4；`--expert_prior grouped` 让每个专家只读 4 个通道；`--head_scale unit` 去掉方差保持系数（`H4_UNIT`）；门控还有 `--gate_scope`、`--gate_hidden`、`--gate_temp`、`--gate_init_std`、`--gate_norm`。
+
+```bash
+# 只打印计划（不训练）；默认 H0 到 H4、seed 2026、自动选择空闲 GPU
+bash scripts/run_moe_head_ablation.sh --python /path/to/env/bin/python --dry-run
+# 单次运行
+python semi/FixMatchMoE.py --cli_dataset FLARE10 --device cuda:0 --head adaptive --exp moe_check
+# 机制臂 H5 与全部消融臂
+bash scripts/run_moe_head_ablation.sh --python /path/to/env/bin/python --gpus 0,1 \
+  --arms H5,H4_K2,H4_K8,H4_T05,H4_T2,H4_GH16,H4_GSAMPLE,H4_GROUPED,H4_UNIT,H4_DIV,H4_BAL,H4_DIVBAL
+# CPU 回归（探针测试文件以实际交付为准）
+CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_moe_head.py tests/test_moe_probe.py
+```
+
+1. 同一个种子下，各臂的编码器、解码器与原分类卷积权重逐位相同，构造后的 RNG 状态一致；只有新增的头参数和函数形式不同。`avg`/`concat`/`adaptive`（全通道、`variance`）在 step 0 函数相同，`H4 − H1` 只来自门控随训练变得依赖输入；`H4_UNIT` 是初始尺度对照；`H4_GROUPED` 同时改变每头输入维度与初始方差，不能只归因于分组（见设计文档 §3.4）。
+2. 每 epoch 的诊断写入运行目录 `epoch_metrics.csv`、TensorBoard `epoch/*` 与 `summary.json` 的 `last_*`：`select_rate`/`select_fg_share`（教师弱视图，所有臂含 H0）、`head_corr_*`/`head_agree_*`/`head_wcos_*`、`aux_div`（MoE 臂）、`alpha_*`/`gate_w_norm`/`aux_balance`/`aux_entropy`（仅 adaptive）。采样步长 `(2,4,4)`，只采集学生训练前向与教师弱视图，验证前向不计入；H0 没有 alpha/头间/aux 指标。`alpha_max_share` 是各专家边际均值中的最大值（≥ `1/K`），不是逐体素最大值的均值。
+3. 默认 `--protocol fast`、`--paradigm ema_teacher`（入口只支持 `ema_teacher`）。辅助损失（`--div_weight` 权重多样性、`--balance_weight` 路由均衡、`--gate_entropy_weight` 熵）仅 `adaptive` 且要求 `fast`；`H5`/`H4_DIV`/`H4_BAL`/`H4_DIVBAL` 的权重由冒烟定量后冻结（见记录）。`H5` 与 `H4_DIVBAL` 是同一配置的两次运行，不能当独立证据；`balance`/`entropy` 在均匀 `alpha` 处对门控梯度为零，需主损失先打破对称。
+4. 机制验证先用 `scripts/analyze_moe_routing.py` 在随机初始化模型上确认探针能报告"无路由"（`α` 均匀、shuffle 不改变 `alpha`、`gate_w_norm = 0`），再在训练检查点上检查 `alpha` 的输入相关性（体素 shuffle）、边界/内部/背景区域均值及与图像梯度、局部纹理、局部均值的相关。`H4_GSAMPLE` 的 patch 内 shuffle 不变是构造性质，应看跨样本差异。`H6` 的证据分层与阈值见设计文档 §4.5、§9.2；"边界/形态/纹理/上下文"是待验证的涌现角色，不是硬编码先验，四头不必对应四种角色。
+5. 正式对比从 seed 2026 开始，核心臂扩到 `2026,1024,2027`；报告按 arm×seed 给出 `Primary mDice`、`Last mHD95 (EMA)`、`Head Params`、`Select rate`、`FG share`、`Alpha Entropy/Max Share`、`Head Corr/WCos`，`Across seeds` 给均值 ± 样本标准差。`reference` 只用于纯臂独立核对，不与 `fast` 主表混用；已完成运行会被跳过，中断运行从 `latest.pth` 续训。H5/辅助权重或任何臂参数变更都必须换新实验名，并写入记录的变更记录。
 
 ## 迁移边界与复现建议
 
