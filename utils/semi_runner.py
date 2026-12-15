@@ -164,6 +164,23 @@ def _make_adamw(params, lr, weight_decay=0.001):
         )
 
 
+def _optimizer_params(model):
+    """AdamW input for `model`. Modules may list attribute names in `no_weight_decay`
+    (e.g. a head's logit scale); those parameters form a second group without decay.
+    Models without such a module keep the plain `model.parameters()` of one group.
+    """
+    no_decay = [getattr(m, name) for m in model.modules() for name in getattr(m, 'no_weight_decay', ())]
+    if not no_decay:
+        return model.parameters()
+    no_decay_ids = {id(p) for p in no_decay}
+    decay = [p for p in model.parameters() if id(p) not in no_decay_ids]
+    return [{'params': decay}, {'params': no_decay, 'weight_decay': 0.0}]
+
+
+def _default_model_fn(args, cfg):
+    return unet_3D_wtcls(in_chns=1, class_num=cfg['nclass'])
+
+
 def _is_last_n_val_epochs(epoch, total_epochs, n=HD95_LAST_N,
                           start_frac=VAL_START_FRAC, every=VAL_EVERY):
     """Whether `epoch` is one of the last `n` validation epochs."""
@@ -424,7 +441,12 @@ def _step_cps(
     ])
 
 
-def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_fn=None, extra_summary_fn=None):
+def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_fn=None, extra_summary_fn=None,
+               make_model_fn=None, epoch_metrics_fn=None):
+    """`make_model_fn(args, cfg)` replaces the `unet_3D_wtcls` constructor. After every
+    epoch, `epoch_metrics_fn(model, model_ema, epoch)` may return float metrics that go
+    to TensorBoard (`epoch/<name>`) and the log. Both default to the FixMatch behaviour.
+    """
     paradigm = args.paradigm
     reference = args.protocol == 'reference'
     if reference and (paradigm != 'ema_teacher' or ema_step_fn is not None):
@@ -446,8 +468,9 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
     amp_enabled, amp_dtype, use_scaler = _resolve_amp_config(args)
 
     # Model 1 is always initialized with args.seed for fair comparison across paradigms.
+    build_model = make_model_fn if make_model_fn is not None else _default_model_fn
     seed_everything(args.seed)
-    model = unet_3D_wtcls(in_chns=1, class_num=cfg['nclass']).to(device)
+    model = build_model(args, cfg).to(device)
     model = kaiming_normal_init_weight(model).to(device)
 
     model_ema = None
@@ -464,9 +487,9 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
     elif paradigm == 'cps':
         # Distinct initialization for peer network; reproducible from args.seed + 1.
         seed_everything(args.seed + 1)
-        model_2 = unet_3D_wtcls(in_chns=1, class_num=cfg['nclass']).to(device)
+        model_2 = build_model(args, cfg).to(device)
         model_2 = kaiming_normal_init_weight(model_2).to(device)
-        optimizer_2 = _make_adamw(model_2.parameters(), lr=cfg['lr'], weight_decay=0.001)
+        optimizer_2 = _make_adamw(_optimizer_params(model_2), lr=cfg['lr'], weight_decay=0.001)
         scaler_2 = _make_grad_scaler(use_scaler)
 
     # Re-sync RNG across all paradigms before constructing datasets/samplers so
@@ -474,7 +497,7 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
     if not reference:
         seed_everything(args.seed)
 
-    optimizer = (reference_optimizer if reference else _make_adamw)(model.parameters(), lr=cfg['lr'])
+    optimizer = (reference_optimizer if reference else _make_adamw)(_optimizer_params(model), lr=cfg['lr'])
     conf_thresh = 0.0 if paradigm == 'cps' else float(cfg['conf_thresh'])
 
     logger.info(
@@ -666,9 +689,11 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
 
             iter_num += 1
             lr = next_lr(cfg['lr'], iters, total_iters)
-            optimizer.param_groups[0]['lr'] = lr
+            for group in optimizer.param_groups:
+                group['lr'] = lr
             if optimizer_2 is not None:
-                optimizer_2.param_groups[0]['lr'] = lr
+                for group in optimizer_2.param_groups:
+                    group['lr'] = lr
 
             run_sum = losses if run_sum is None else run_sum + losses
             n_since_log += 1
@@ -800,6 +825,11 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
             'Epoch summary: time=%.2fs, throughput=%.2f samples/s, peak_gpu_mem=%.2f GB',
             epoch_time_sec, throughput, peak_gpu_mem_gb,
         )
+        if epoch_metrics_fn is not None:
+            epoch_metrics = epoch_metrics_fn(model, model_ema, epoch)
+            for name, value in epoch_metrics.items():
+                writer.add_scalar(f'epoch/{name}', value, epoch)
+            logger.info('*** Epoch metrics: %s', ', '.join(f'{k}={v:.4f}' for k, v in epoch_metrics.items()))
 
         checkpoint = {
             'paradigm': paradigm,
@@ -891,7 +921,12 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
     writer.close()
 
 
-def run_cli(method_file, default_paradigm='ema_teacher', extra_args_fn=None, make_ema_step_fn=None, extra_summary_fn=None, default_exp_fn=None):
+def run_cli(method_file, default_paradigm='ema_teacher', extra_args_fn=None, make_ema_step_fn=None, extra_summary_fn=None, default_exp_fn=None,
+            make_model_fn=None, make_epoch_metrics_fn=None, config_fn=None):
+    """`make_model_fn(args, cfg)` builds the network; `make_epoch_metrics_fn(args)` builds
+    the per-epoch metrics hook (see `train_main`). `config_fn(args, cfg)` runs right after
+    the YAML is loaded and before the run directory is named, so an entry can override
+    config values from the command line (the directory and the protocol record follow cfg)."""
     project_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(method_file)), '..'))
     method_name = os.path.splitext(os.path.basename(method_file))[0]
 
@@ -915,6 +950,8 @@ def run_cli(method_file, default_paradigm='ema_teacher', extra_args_fn=None, mak
     seed_everything(args.seed)
     with open(args.config, 'r') as f:
         cfg = yaml.load(f, Loader=yaml.Loader)
+    if config_fn is not None:
+        config_fn(args, cfg)
 
     thresh_tag = 0.0 if args.paradigm == 'cps' else cfg['conf_thresh']
     cp_path = os.path.join(
@@ -962,4 +999,6 @@ def run_cli(method_file, default_paradigm='ema_teacher', extra_args_fn=None, mak
                 shutil.copy2(s, d)
 
     ema_step_fn = make_ema_step_fn(args) if make_ema_step_fn is not None else None
-    train_main(args, cfg, save_path, cp_path, method_name=method_name, ema_step_fn=ema_step_fn, extra_summary_fn=extra_summary_fn)
+    epoch_metrics_fn = make_epoch_metrics_fn(args) if make_epoch_metrics_fn is not None else None
+    train_main(args, cfg, save_path, cp_path, method_name=method_name, ema_step_fn=ema_step_fn, extra_summary_fn=extra_summary_fn,
+               make_model_fn=make_model_fn, epoch_metrics_fn=epoch_metrics_fn)
