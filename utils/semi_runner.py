@@ -57,7 +57,7 @@ HD95_LAST_N = 3
 LOG_EVERY = 100
 
 
-def get_parser(datasetname, default_paradigm='ema_teacher'):
+def get_parser(datasetname, default_paradigm='ema_teacher', extra_args_fn=None):
     cfgs = DATASET_CONFIGS[datasetname]
     parser = argparse.ArgumentParser(description=f'{datasetname} ({default_paradigm})')
     parser.add_argument('--dataset', type=str, default=datasetname, choices=DATASET_CONFIGS.keys())
@@ -94,6 +94,8 @@ def get_parser(datasetname, default_paradigm='ema_teacher'):
                              'when generating no_grad pseudo labels in no_ts and cps. Default on.')
     parser.add_argument('--summary_file', type=str, default=None,
                         help='Optional extra path to write JSON summary metrics for aggregation.')
+    if extra_args_fn is not None:
+        extra_args_fn(parser)
     return parser
 
 
@@ -403,7 +405,7 @@ def _step_cps(
     ])
 
 
-def train_main(args, cfg, save_path, cp_path, method_name='FixMatch'):
+def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_fn=None, extra_summary_fn=None):
     paradigm = args.paradigm
     if paradigm not in PARADIGMS:
         raise ValueError(f'Unsupported paradigm={paradigm!r}; expected one of {PARADIGMS}')
@@ -606,7 +608,8 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch'):
             iters = epoch * len(trainloader) + i
 
             if paradigm == 'ema_teacher':
-                losses = _step_ema_teacher(
+                _ema_fn = ema_step_fn if ema_step_fn is not None else _step_ema_teacher
+                losses = _ema_fn(
                     model, model_ema, optimizer, scaler, use_scaler,
                     criterion_l, criterion_u, diceloss,
                     img_x, mask_x, img_w, img_s, ignore_mask,
@@ -791,6 +794,8 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch'):
             checkpoint['scaler'] = scaler.state_dict()
             if scaler_2 is not None:
                 checkpoint['scaler_2'] = scaler_2.state_dict()
+        if extra_summary_fn is not None:
+            checkpoint.update(extra_summary_fn(args))
         torch.save(checkpoint, latest_ckpt_path)
 
         if is_best:
@@ -840,6 +845,8 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch'):
             'last_epoch_throughput_samples_per_sec': round(float(last_throughput), 3),
             'total_train_time_sec': round(float(time.time() - start_time), 2),
         }
+        if extra_summary_fn is not None:
+            summary.update(extra_summary_fn(args))
         _write_summary(summary, cp_path, extra_path=args.summary_file)
 
         if epoch >= (cfg['epochs'] - 1):
@@ -852,7 +859,7 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch'):
     writer.close()
 
 
-def run_cli(method_file, default_paradigm='ema_teacher'):
+def run_cli(method_file, default_paradigm='ema_teacher', extra_args_fn=None, make_ema_step_fn=None, extra_summary_fn=None, default_exp_fn=None):
     project_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(method_file)), '..'))
     method_name = os.path.splitext(os.path.basename(method_file))[0]
 
@@ -864,8 +871,10 @@ def run_cli(method_file, default_paradigm='ema_teacher'):
         print(f'Error: {dataset_name} not found in configs.')
         sys.exit(1)
 
-    parser = get_parser(dataset_name, default_paradigm=default_paradigm)
+    parser = get_parser(dataset_name, default_paradigm=default_paradigm, extra_args_fn=extra_args_fn)
     args = parser.parse_args(remaining_args)
+    if not args.exp and default_exp_fn is not None:
+        args.exp = default_exp_fn(args, method_name)
 
     if not _parse_bool_flag(args.deterministic):
         cudnn.benchmark = True
@@ -926,4 +935,5 @@ def run_cli(method_file, default_paradigm='ema_teacher'):
             else:
                 shutil.copy2(s, d)
 
-    train_main(args, cfg, save_path, cp_path, method_name=method_name)
+    ema_step_fn = make_ema_step_fn(args) if make_ema_step_fn is not None else None
+    train_main(args, cfg, save_path, cp_path, method_name=method_name, ema_step_fn=ema_step_fn, extra_summary_fn=extra_summary_fn)
