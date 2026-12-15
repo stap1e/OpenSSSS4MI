@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 560" width="1240" height="560" role="img">
+  <title>ThreshGuide · 按器官校准伪标签阈值</title>
+  <defs>
+    <marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
+      <path d="M0 0 L6 3 L0 6 Z" fill="#536C84" />
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1238" height="558" rx="12" fill="#FFFFFF" stroke="#DCE5EC" stroke-width="2" />
+  <text x="620.0" y="286.0" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif" />
+  <rect x="25" y="16" width="660" height="53" rx="12" fill="#152C47" stroke="#152C47" stroke-width="2" />
+  <text x="355.0" y="48.5" fill="#FFFFFF" style="text-anchor:middle;font:600 22px Arial,Microsoft YaHei,sans-serif">04   ThreshGuide   /   按器官校准伪标签阈值</text>
+  <rect x="724" y="22" width="87" height="41" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="767.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">输入</text>
+  <rect x="824" y="22" width="87" height="41" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="867.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">学生</text>
+  <rect x="924" y="22" width="87" height="41" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
+  <text x="967.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">教师</text>
+  <rect x="1024" y="22" width="87" height="41" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="1067.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">机制</text>
+  <rect x="1124" y="22" width="87" height="41" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
+  <text x="1167.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">目标</text>
+  <rect x="26" y="98" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="162.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">标注图像与真值</text>
+  <text x="162.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">每个器官单独统计</text>
+  <rect x="331" y="98" width="272" height="90" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
+  <text x="467.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">教师预测</text>
+  <text x="467.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">置信度降序排列</text>
+  <rect x="636" y="98" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="772.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">前缀累计 TP</text>
+  <text x="772.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">仅在同分组末尾评价</text>
+  <rect x="941" y="98" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="1077.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">最优候选阈值</text>
+  <text x="1077.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">最大化 2 TP / (k + GT)</text>
+  <rect x="26" y="232" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="162.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">历史阈值向量</text>
+  <text x="162.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">每类保留独立状态</text>
+  <rect x="331" y="232" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="467.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">检查各类候选</text>
+  <text x="467.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">无效时保留旧值</text>
+  <rect x="636" y="232" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="772.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">仅对有效类更新</text>
+  <text x="772.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">动量平滑并限制上下界</text>
+  <rect x="941" y="232" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="1077.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">保存下一步阈值</text>
+  <text x="1077.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">按预测类别索引</text>
+  <rect x="26" y="366" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="162.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">无标注弱增强</text>
+  <text x="162.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">不读取真值</text>
+  <rect x="331" y="366" width="272" height="90" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
+  <text x="467.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">教师伪标签</text>
+  <text x="467.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">类别与置信度</text>
+  <rect x="636" y="366" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="772.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">本步体素选择</text>
+  <text x="772.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">有效且达到历史阈值</text>
+  <rect x="941" y="366" width="272" height="90" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
+  <text x="1077.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">强视图交叉熵</text>
+  <text x="1077.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">与监督损失联合更新</text>
+  <polyline points="298,143 327,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="603,143 632,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="908,143 937,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="298,277 327,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="603,277 632,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="908,277 937,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="298,411 327,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="603,411 632,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="908,411 937,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="1077,188 1077,228" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="162,322 162,343 772,343 772,366" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <rect x="26" y="484" width="1187" height="53" rx="12" fill="#F0F5FA" stroke="#DCE5EC" stroke-width="2" />
+  <text x="619.5" y="516.5" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif">校准集上的最优 Dice 用于选择阈值   ·   独立验证集评估泛化   ·   同时追踪覆盖率与精度</text>
+</svg>

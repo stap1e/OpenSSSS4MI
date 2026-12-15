@@ -41,6 +41,64 @@ bash scripts/run_loop_unet.sh --arms L1,L2 --device cuda:0 --cli_dataset FLARE10
 
 ---
 
+## 训练协议与算法图解
+
+[可编辑的七页 draw.io 图源](docs/figures/research.drawio) · [图生成脚本](scripts/render_research_diagrams.py) · [数值验证记录](docs/fixmatch_parity.md)
+
+图中每行从左向右阅读，纵向箭头表示跨分支依赖。灰色为输入，蓝色为学生，橙色为教师，绿色为算法操作，红色为损失或评价。六个研究方向可以分别运行。
+
+### 00 · FixMatch 共同基线
+
+![FixMatch 的监督、教师和强增强学生分支](docs/figures/fixmatch.svg)
+
+[训练实现](utils/semi_runner.py) · [共享协议](utils/fixmatch_protocol.py)。标注损失为 CE 和 Dice 的平均值。弱增强教师提供伪标签，强增强学生计算逐体素 CE。无监督项除以全部有效体素数，避免筛选越严格、剩余体素权重越大。
+
+| 入口 | 默认行为 | 使用建议 |
+|---|---|---|
+| `semi/FixMatch.py --protocol reference` | FP32、两次学生前向、CPU 增强、标准 AdamW | 与 SemiGen 比较，或建立研究基线 |
+| `semi/FixMatch.py --protocol fast` | 合并前向、可选 AMP 和 GPU 增强、支持融合 AdamW | 吞吐量实验，复用旧加速管线 |
+| `scripts/run_flare10_ablation.sh` | 显式使用 fast | 保持原有 FixMatch、NoTS、CPS 横向对照 |
+
+研究基线默认 λ 为 1.0。复现 SemiGen 原生 FixMatch 的默认剂量请显式加 `--loss_u_weight 0.1`。每次更换协议或剂量都使用新的 `--exp`，以免混用已有训练状态。比较前固定划分、种子、裁剪、每支批量、总步数、阈值与验证口径。LoopUNet 全监督实验单独比较。
+
+### 01 · U-Gain
+
+![无标签语义与梯度干预路径](docs/figures/u-gain.svg)
+
+[实现](semi/experiments/common/umech_v2.py) · 从同一状态分别改变语义目标或梯度方向。一次只改变一个因素。比较梯度方向时同步报告范数，比较语义扰动时记录实际改变的体素比例。
+
+### 02 · SGDyna
+
+![SGDyna 梯度构造、训练分支与离线反事实更新](docs/figures/sgdyna.svg)
+
+[实现](semi/experiments/sgdyna_harness.py) · D0 随机取一批，D1 取组均值，D2 加分块各向同性噪声，D3 加结构化低秩噪声。四个训练分支独立比较。离线实验复制同一 AdamW 状态，只测单步效用。
+
+### 03 · Foreground Erosion
+
+![对齐检查点并统计前景背景迁移矩阵](docs/figures/erosion.svg)
+
+[实现](invest/train_h5_metrics.py) · 固定病例和坐标，比较高置信前景转背景与反向迁移。净体积相近时仍可能有大量体素发生交换。没有真值时只报告预测漂移。
+
+### 04 · ThreshGuide
+
+![标注集阈值搜索与无标签分支筛选](docs/figures/threshguide.svg)
+
+[实现](semi/thresholds.py) · 置信度相同的预测共同入选，搜索只在组末尾评价 Dice。本步用旧阈值筛选，更新后的值供下一步使用。某类没有有效候选就沿用旧值。
+
+### 05 · Voxel Detox
+
+![从置信门控到体素加权损失](docs/figures/detox.svg)
+
+[实现](semi/experiments/common/voxel_detox.py) · 先验证关闭干预时的硬阈值基线，再逐项开启分歧降权、边界裁剪和远背景调节。报告有效权重总量，区分误差减少与权重整体缩小。
+
+### 06 · LoopUNet
+
+![循环编码解码和多种参数对照](docs/figures/loopunet.svg)
+
+[实现](models/recurrent_unet_3d.py) · 图中展示直接特征循环。第 t 轮的解码特征输入下一轮编码器，跳跃连接保留在本轮。分别比较单次、共享参数循环和独立参数堆叠，同时报告参数量、计算量与推理耗时。
+
+---
+
 ## Research Roadmap
 
 Our research follows a progressive, evidence-driven 4-stage pipeline — starting from a strong baseline, dissecting gradient dynamics, exploring orthogonal masking mechanisms, and synthesizing a principled SSL algorithm without blind module stacking:
@@ -88,7 +146,7 @@ flowchart TD
   - **FixMatch (`ema_teacher`)** — Student–Teacher EMA pseudo-labeling with weak/strong 3D consistency (`semi/FixMatch.py`).
   - **CPS (`cps`)** — Original Cross Pseudo Supervision between two differently initialized 3D U-Nets without confidence thresholding, single-model evaluation (`semi/CPS.py`).
   - **NoTS (`no_ts`)** — Not Teacher-Student single-model FixMatch where the student itself generates pseudo labels on weak views to supervise strong views (`semi/NoTS.py`).
-- **High-Throughput GPU Training Pipeline**:
+- **High-Throughput GPU Training Pipeline (fast mode)**:
   - **Automatic Mixed Precision (`--amp`)**: Automatically selects `bfloat16` (or `float16` with `GradScaler`) for 3D convolutions while keeping softmax, CE/Dice losses, and volume reductions in `float32` for numerical stability.
   - **Merged Student Forward Pass**: Concatenates labeled and strong-augmented unlabeled batches in a single forward pass (valid under sample-independent `InstanceNorm3d`) to improve GPU utilization.
   - **Batched GPU 3D Strong Augmentations (`--gpu_aug`)**: Runs multiplicative brightness, contrast, gamma (with statistics retention), and 3D coarse dropout directly on GPU tensors.
@@ -230,9 +288,9 @@ bash scripts/FixMatch.sh 0 ./checkpoints
 | `--checkpoint_path` | default path | Root output directory for checkpoints, logs, and code snapshots. |
 | `--exp` | `None` | Experiment tag appended to the run directory and log file name. |
 | `--seed` | `2026` | Random seed for Python, NumPy, and PyTorch. |
-| `--amp` / `--no-amp` | `--amp` | Enable/disable AMP mixed precision for training and validation. |
+| `--amp` / `--no-amp` | fast only | Enable/disable AMP mixed precision for training and validation. |
 | `--amp_dtype` | `auto` | `auto` (prefers `bf16`, falls back to `fp16` + `GradScaler`), `bf16`, or `fp16`. |
-| `--gpu_aug` / `--no-gpu_aug` | `--gpu_aug` | Run 3D strong augmentations batched on GPU instead of CPU workers. |
+| `--gpu_aug` / `--no-gpu_aug` | fast only | Run 3D strong augmentations batched on GPU instead of CPU workers. |
 | `--pseudo_eval` / `--no-pseudo_eval` | `--pseudo_eval` | Temporarily disable Dropout (`eval()`) during `no_grad` pseudo-label generation in `NoTS` / `CPS`. |
 | `--summary_file` | `None` | Optional extra JSON path to export run summary metrics for comparison reports. |
 | `--compute_hd95` / `--no-compute_hd95` | `--compute_hd95` | Compute HD95 in addition to Dice on the last 3 validation epochs. |

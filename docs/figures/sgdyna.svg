@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 560" width="1240" height="560" role="img">
+  <title>SGDyna · 梯度分布与反事实更新</title>
+  <defs>
+    <marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
+      <path d="M0 0 L6 3 L0 6 Z" fill="#536C84" />
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1238" height="558" rx="12" fill="#FFFFFF" stroke="#DCE5EC" stroke-width="2" />
+  <text x="620.0" y="286.0" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif" />
+  <rect x="25" y="16" width="660" height="53" rx="12" fill="#152C47" stroke="#152C47" stroke-width="2" />
+  <text x="355.0" y="48.5" fill="#FFFFFF" style="text-anchor:middle;font:600 22px Arial,Microsoft YaHei,sans-serif">02   SGDyna   /   梯度分布与反事实更新</text>
+  <rect x="724" y="22" width="87" height="41" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="767.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">输入</text>
+  <rect x="824" y="22" width="87" height="41" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="867.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">学生</text>
+  <rect x="924" y="22" width="87" height="41" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
+  <text x="967.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">教师</text>
+  <rect x="1024" y="22" width="87" height="41" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="1067.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">机制</text>
+  <rect x="1124" y="22" width="87" height="41" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
+  <text x="1167.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">目标</text>
+  <rect x="26" y="98" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="162.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">共同起点</text>
+  <text x="162.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">学生、教师、AdamW</text>
+  <rect x="331" y="98" width="272" height="90" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
+  <text x="467.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">多批真实伪标签</text>
+  <text x="467.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">共享模型状态</text>
+  <rect x="636" y="98" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="772.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">逐批计算梯度</text>
+  <text x="772.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">保留均值与中心化残差</text>
+  <rect x="941" y="98" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="1077.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">构造候选</text>
+  <text x="1077.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">保持监督梯度固定</text>
+  <rect x="26" y="232" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="162.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">训练分支</text>
+  <text x="162.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">D0 至 D3 独立运行</text>
+  <rect x="331" y="232" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="467.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">选择一种统计量</text>
+  <text x="467.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">单批、均值或扰动均值</text>
+  <rect x="636" y="232" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="772.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">更新学生</text>
+  <text x="772.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">共用监督梯度与优化预算</text>
+  <rect x="941" y="232" width="272" height="90" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
+  <text x="1077.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">完整训练终点</text>
+  <text x="1077.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">对比 EMA Dice</text>
+  <rect x="26" y="366" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="162.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">离线分支</text>
+  <text x="162.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">固定验证批次</text>
+  <rect x="331" y="366" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="467.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">复制优化器状态</text>
+  <text x="467.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">候选之间互不继承</text>
+  <rect x="636" y="366" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="772.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">虚拟 AdamW 步</text>
+  <text x="772.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">测量真实参数位移</text>
+  <rect x="941" y="366" width="272" height="90" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
+  <text x="1077.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">单步效用</text>
+  <text x="1077.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">验证 CE 与预测变化</text>
+  <polyline points="298,143 327,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="603,143 632,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="908,143 937,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="298,277 327,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="603,277 632,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="908,277 937,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="298,411 327,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="603,411 632,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="908,411 937,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <rect x="26" y="484" width="1187" height="53" rx="12" fill="#F0F5FA" stroke="#DCE5EC" stroke-width="2" />
+  <text x="619.5" y="516.5" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif">训练比较长期效应   ·   离线比较同一状态下的局部效用   ·   单步收益不能直接外推到训练终点</text>
+</svg>

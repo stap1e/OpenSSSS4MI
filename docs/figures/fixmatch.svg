@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 560" width="1240" height="560" role="img">
+  <title>FixMatch · 统一训练协议</title>
+  <defs>
+    <marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
+      <path d="M0 0 L6 3 L0 6 Z" fill="#536C84" />
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1238" height="558" rx="12" fill="#FFFFFF" stroke="#DCE5EC" stroke-width="2" />
+  <text x="620.0" y="286.0" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif" />
+  <rect x="25" y="16" width="660" height="53" rx="12" fill="#152C47" stroke="#152C47" stroke-width="2" />
+  <text x="355.0" y="48.5" fill="#FFFFFF" style="text-anchor:middle;font:600 22px Arial,Microsoft YaHei,sans-serif">00   FixMatch   /   统一训练协议</text>
+  <rect x="724" y="22" width="87" height="41" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="767.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">输入</text>
+  <rect x="824" y="22" width="87" height="41" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="867.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">学生</text>
+  <rect x="924" y="22" width="87" height="41" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
+  <text x="967.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">教师</text>
+  <rect x="1024" y="22" width="87" height="41" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="1067.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">机制</text>
+  <rect x="1124" y="22" width="87" height="41" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
+  <text x="1167.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">目标</text>
+  <rect x="26" y="98" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="162.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">标注批次</text>
+  <text x="162.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">图像 x 与标签 y</text>
+  <rect x="331" y="98" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="467.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">学生前向</text>
+  <text x="467.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">保留原始训练模式</text>
+  <rect x="636" y="98" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="772.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">标注预测</text>
+  <text x="772.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">多类别 logits</text>
+  <rect x="941" y="98" width="272" height="90" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
+  <text x="1077.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">监督损失</text>
+  <text x="1077.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">平均 CE 与 Dice</text>
+  <rect x="26" y="232" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="162.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">弱增强图像</text>
+  <text x="162.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">无标注批次</text>
+  <rect x="331" y="232" width="272" height="90" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
+  <text x="467.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">EMA 教师</text>
+  <text x="467.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">关闭梯度与 Dropout</text>
+  <rect x="636" y="232" width="272" height="90" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
+  <text x="772.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">伪标签与置信度</text>
+  <text x="772.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">类别取最大概率位置</text>
+  <rect x="941" y="232" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
+  <text x="1077.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">筛选有效体素</text>
+  <text x="1077.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">置信度 ≥ τ 且有效</text>
+  <rect x="26" y="366" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
+  <text x="162.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">强增强图像</text>
+  <text x="162.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">与弱增强空间对齐</text>
+  <rect x="331" y="366" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="467.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">同一学生</text>
+  <text x="467.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">独立第二次前向</text>
+  <rect x="636" y="366" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
+  <text x="772.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">强增强预测</text>
+  <text x="772.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">逐体素交叉熵输入</text>
+  <rect x="941" y="366" width="272" height="90" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
+  <text x="1077.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">无监督损失</text>
+  <text x="1077.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">除以全部有效体素数</text>
+  <polyline points="298,143 327,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="603,143 632,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="908,143 937,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="298,277 327,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="603,277 632,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="908,277 937,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="298,411 327,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="603,411 632,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="908,411 937,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <polyline points="1077,322 1077,362" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
+  <rect x="26" y="484" width="1187" height="53" rx="12" fill="#F0F5FA" stroke="#DCE5EC" stroke-width="2" />
+  <text x="619.5" y="516.5" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif">总损失 Ls + λ Lu   →   AdamW 更新学生   →   调整下一步学习率   →   更新 EMA 教师</text>
+</svg>
