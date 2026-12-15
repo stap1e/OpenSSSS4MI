@@ -199,5 +199,3 @@ def update_class_thresholds(
         current_thresholds,
     )
     return updated.clamp(min_threshold, max_threshold)
-
-

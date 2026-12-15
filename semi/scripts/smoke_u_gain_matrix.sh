@@ -24,7 +24,7 @@ CK="${WORK}/ckpt"; mkdir -p "${CK}"
 Y="${WORK}/flare10_bs2.yaml"
 sed -E 's/^batch_size:[[:space:]]*[0-9]+.*$/batch_size: 2   # smoke copy/' \
     "$(python -c 'from utils.datasets import DATASET_CONFIGS as d; print(d["FLARE10"]["config"])')" > "${Y}"
-grep -qE '^batch_size: 2 ' "${Y}" || { echo "could not derive the batch-2 config" >&2; exit 2; }
+grep -qE '^batch_size: 2([[:space:]]|$)' "${Y}" || { echo "could not derive the batch-2 config" >&2; exit 2; }
 
 TRIG=(--trigger_enter_recall_thresh 0.95 --trigger_exit_recall_thresh 0.85
       --trigger_conf_thresh 0.95 --loss_u_mode fixed --trigger_patience_iters 5

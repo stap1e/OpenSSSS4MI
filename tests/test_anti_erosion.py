@@ -220,5 +220,3 @@ def test_sym_soft_js_zero_drift_at_equilibrium_and_symmetric_damping():
     assert loss_sjs.item() < 0.2 * loss_sall.item()
     loss_sjs.backward()
     assert torch.allclose(ls_dis.grad[0, 0, 0, 0, 0], ls_dis.grad[0, 1, 0, 0, 1], atol=1e-5)
-
-

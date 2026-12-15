@@ -113,16 +113,16 @@ def main(args, cfg, save_path, cp_path):
         min_threshold=args.thresh_min,
         max_threshold=args.thresh_max,
     )
-    
+
     model_ema = deepcopy(model)
     model_ema.eval()
     for param in model_ema.parameters():
         param.requires_grad = False
-        
+
     optimizer = AdamW(
         params=model.parameters(),
-        lr=cfg['lr'], betas=(0.9, 0.999), weight_decay=0.001)    
-    
+        lr=cfg['lr'], betas=(0.9, 0.999), weight_decay=0.001)
+
     criterion_l = nn.CrossEntropyLoss(ignore_index=255).cuda()
     criterion_u = nn.CrossEntropyLoss(reduction='none').cuda()
     diceloss = DiceLoss(cfg['nclass']).cuda()
@@ -131,14 +131,14 @@ def main(args, cfg, save_path, cp_path):
 
     # 1. 创建 Dataset 实例
     trainset_u = Flare_fixmatch_Dataset_effi('train_u', args, cfg['crop_size'])
-    trainset_l = Flare_fixmatch_Dataset_effi('train_l', args, cfg['crop_size']) 
+    trainset_l = Flare_fixmatch_Dataset_effi('train_l', args, cfg['crop_size'])
 
     valset = Flare_fixmatch_Dataset_effi('val', args, cfg['crop_size'])
     valloader = DataLoader(valset, batch_size=1, pin_memory=True, num_workers=4, drop_last=False)
 
     # 2. 定义 Batch Size 分配
     labeled_bs = cfg['batch_size']
-    unlabeled_bs = cfg['batch_size'] 
+    unlabeled_bs = cfg['batch_size']
     total_batch_size = labeled_bs + unlabeled_bs
 
     # 3. 创建 ConcatDataset 和 索引列表
@@ -162,7 +162,7 @@ def main(args, cfg, save_path, cp_path):
     )
     # ... (Dataset Setup 结束) ...
 
-    total_iters = len(trainloader) * cfg['epochs'] 
+    total_iters = len(trainloader) * cfg['epochs']
     logger.info('Total iters: %d', total_iters)
     total_params_m = round(count_params(model), 3)
     pre_best_dice = 0.0
@@ -299,7 +299,7 @@ def main(args, cfg, save_path, cp_path):
         total_loss  = AverageMeter()
         is_best = False
         model.train()
-        
+
         for i, (labeled_data, unlabeled_data) in enumerate(trainloader):
             img_x, mask_x = labeled_data
             img_w, img_s, ignore_mask, _ = unlabeled_data
@@ -353,15 +353,15 @@ def main(args, cfg, save_path, cp_path):
             loss_u = (loss_u * selected_u).sum() / valid_u_count
 
             loss = loss_l + (loss_u) * 0.1
-            
+
             iter_num = iter_num + 1
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
-    
+
             total_loss.update(loss.item())
             lr = cfg['lr'] * (1 - iters / total_iters) ** 0.9
-            
+
             optimizer.param_groups[0]["lr"] = lr
             ema_ratio = min(1 - 1 / (iters + 1), 0.996)
 
@@ -507,9 +507,9 @@ def main(args, cfg, save_path, cp_path):
         if should_validate_epoch(epoch, cfg['epochs']):
             model.eval()
             mDice, dice_class = evaluate_3d(valloader, model, cfg, ifdist=False, val_mode='model')
-            model.train()        
-            mDice_ema, dice_class_ema = evaluate_3d(valloader, model_ema, cfg, ifdist=False, val_mode='ema')           
-            
+            model.train()
+            mDice_ema, dice_class_ema = evaluate_3d(valloader, model_ema, cfg, ifdist=False, val_mode='ema')
+
             for (cls_idx, dice) in enumerate(dice_class):
                 class_name = CLASSES[cfg['dataset']][cls_idx]
                 logger.info('*** Evaluation: Class [{:} {:}] Dice model: {:.3f}, ema: {:.3f}'.format(cls_idx + 1, class_name, dice, dice_class_ema[cls_idx]))
@@ -520,7 +520,7 @@ def main(args, cfg, save_path, cp_path):
             writer.add_scalar('eval/mDice', mDice.item(), epoch)
             writer.add_scalar('eval/mDICE_ema', mDice_ema.item(), epoch)
             is_best = (mDice.item() >= pre_best_dice) or (mDice_ema.item() >= pre_best_dice_ema)
-            
+
             pre_best_dice = max(mDice.item(), pre_best_dice)
             pre_best_dice_ema = max(mDice_ema.item(), pre_best_dice_ema)
             if mDice.item() == pre_best_dice:
@@ -598,7 +598,7 @@ def main(args, cfg, save_path, cp_path):
                 ],
             )
             torch.save(model_ckpt, os.path.join(cp_path, f'ep{epoch}_m{mDice:.3f}_ema{mDice_ema:.3f}.pth'))
-            
+
         if epoch >= (cfg['epochs'] - 1):
             logger.info('Training time: %.2fs', total_train_time_sec)
             gc.collect()
@@ -636,7 +636,7 @@ if __name__ == '__main__':
     torch.cuda.manual_seed(SEED)
     torch.cuda.manual_seed_all(SEED)
     cfg = yaml.load(open(args.config, "r"), Loader=yaml.Loader)
-    
+
     cp_path = os.path.join(
         args.checkpoint_path,
         '{}{}'.format(
@@ -684,7 +684,7 @@ if __name__ == '__main__':
     for item in include_list:
         s = os.path.join('.', item)
         d = os.path.join(target_dir, item)
-        
+
         if os.path.exists(s):
             if os.path.isdir(s):
                 # 如果是文件夹，使用 copytree，并可以继续使用 ignore_patterns 过滤内部垃圾文件
