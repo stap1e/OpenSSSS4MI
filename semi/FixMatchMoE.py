@@ -6,7 +6,7 @@
 #   --head        logits z_ic                                       experiments
 #   single        w_c^T f_i + b_c                                   H0 control = semi/FixMatch.py
 #   avg           sqrt(K) * mean_k(w_k^T f_i + b_k)                 H1 4 heads, direct average
-#   concat        C [z_1; ...; z_K], C initialised as mean         H2 projections, linear concat
+#   concat        C [z_1; ...; z_K], C init (1/sqrt(K))[I|..|I]    H2 projections, linear concat
 #   split         sum_k(w_{k,c}^T f_{i,group k} + b_{k,c})          H3 16 ch -> 4 groups, sum
 #   adaptive      sqrt(K) * sum_k alpha_k(f_i) (w_k^T f_i + b_k)    H4 figure; input-dependent weights
 #
@@ -209,7 +209,8 @@ class MoEStats:
             # Teacher weak-view forward (no_grad): keep one strided sample and wait for the
             # next grad-enabled student forward of the same step (FixMatch's order).
             if self.conf_thresh is not None and not torch.is_grad_enabled() and torch.is_tensor(output):
-                sample = (slice(None), slice(None), *self.strides)
+                sample = (slice(None), slice(None),
+                          *[slice(None, None, int(stride)) for stride in self.strides])
                 self.pending = output[sample].detach().clone()
             return
         if not torch.is_grad_enabled():

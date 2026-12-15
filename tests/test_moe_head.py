@@ -483,7 +483,9 @@ def test_moe_stats_teacher_selection_rate():
     with torch.no_grad():
         teacher_out = teacher(x)
     model(x).sum().backward()  # grad-enabled student forward consumes the teacher sample
-    sample = (slice(None), slice(None), *SAMPLE_STRIDES)
+    sample = (slice(None), slice(None), *[slice(None, None, int(s)) for s in SAMPLE_STRIDES])
+    # The teacher sample is the strided 1/32 subsample (16x32x32 -> 8x8x8), not one voxel.
+    assert stats.teacher_voxels == 1 * 8 * 8 * 8
     conf, pred = teacher_out[sample].softmax(1).max(1)
     selected = conf >= 0.34
     row = stats.take()
@@ -509,6 +511,7 @@ def test_moe_stats_teacher_selection_rate():
     with torch.no_grad():
         plain_out = plain_teacher(plain_input)
     plain(plain_input).sum().backward()
+    assert plain_stats.teacher_voxels == 1 * 8 * 8 * 8
     plain_row = plain_stats.take()
     assert set(plain_row) == {'select_rate', 'select_fg_share'}
     conf_p, pred_p = plain_out[sample].softmax(1).max(1)
