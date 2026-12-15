@@ -558,7 +558,7 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
 
     # Dataset-specific validation schedule
     is_synapse = cfg['dataset'] == 'synapse'
-    val_start_frac = 0.85 if is_synapse else VAL_START_FRAC
+    val_start_frac = 0.5 if is_synapse else VAL_START_FRAC
     val_every = 2 if is_synapse else 1
 
     model_params = list(model.parameters())
