@@ -120,7 +120,7 @@ The default [`unet_3D_wtcls`](models/model.py) uses one biased 1×1×1 convoluti
 | Study | Baseline | Explicit alternatives | Resources |
 |---|---|---|---|
 | SCD-Head | `linear` (A0) | `w_norm_linear`, `scd_fixed`, `scd` | [Scale probe and protocol](docs/SCD_HEAD_STAGE1_EXPERIMENTS.md) · [Training](semi/FixMatchSCD.py) · [Launcher](scripts/run_scd_head_ablation.sh) |
-| MoE-Head | `single` (H0) | `avg`, `concat`, `split`, `adaptive` | [Guide](docs/research_guide_zh.md#moe-head) · [Model](models/moe_head.py) · [Training](semi/FixMatchMoE.py) · [Launcher](scripts/run_moe_head_ablation.sh) |
+| MoE-Head | `single` (H0) | `avg`, `concat`, `split`, `adaptive` | [Design](docs/MOE_HEAD_EXPERIMENT_DESIGN.md) · [Record](docs/MOE_HEAD_EXPERIMENT_RECORD.md) · [Guide](docs/research_guide_zh.md#moe-head) · [Model](models/moe_head.py) · [Training](semi/FixMatchMoE.py) · [Launcher](scripts/run_moe_head_ablation.sh) |
 
 ### Shared foundation · FixMatch
 

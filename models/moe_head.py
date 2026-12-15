@@ -16,9 +16,10 @@ Fusions (``--head``):
 ``avg``/``adaptive`` use a fixed output factor (``head_scale='variance'``) so that at
 initialisation the fused logit variance equals the single-head baseline; the factor is
 absorbed by the trainable weights, so the function class is the plain average/sum. With
-``head_scale='unit'`` the exact average/sum is used (initial logit std is then 1/sqrt(K)
-of the baseline for avg/adaptive and sqrt(K) for split). ``concat`` puts the equivalent
-factor into its combiner initialisation.
+``head_scale='unit'`` the exact average/sum is used; initial logit std is then roughly
+1/sqrt(K) of the baseline for full avg/adaptive and 1/K for grouped avg/adaptive.
+``split`` uses factor 1 in both modes (kaiming-normal blocks already sum to the baseline
+variance). ``concat`` puts the equivalent factor into its combiner initialisation.
 
 Two expert layouts (``expert_prior``):
 
