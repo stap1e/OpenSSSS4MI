@@ -991,8 +991,9 @@ def get_parser():
                         help='Random-init model (training-like kaiming init) instead of a checkpoint.')
     parser.add_argument('--config', type=str, default=None,
                         help='Dataset YAML (default: config of --cli_dataset).')
-    parser.add_argument('--cli_dataset', type=str, default='FLARE10',
-                        help='Dataset preset for --config / base_dir / nclass (default: FLARE10).')
+    parser.add_argument('--cli_dataset', '--dataset', dest='cli_dataset', type=str, default='FLARE10',
+                        help='Dataset preset for --config / base_dir / nclass (default: FLARE10; '
+                             '--dataset is accepted as an alias).')
     parser.add_argument('--base_dir', type=str, default=None,
                         help='Dataset root containing labeled_h5/ and split txt files.')
     parser.add_argument('--split', choices=('val', 'train_l'), default='val',
@@ -1048,11 +1049,15 @@ def run_probe(args):
     model, model_info = build_probe_model(args, data_cfg['nclass'])
     model = model.to(device)
     classifier = model.classifier
+    if not isinstance(classifier, MoEHead):
+        raise SystemExit('The routing probe requires a MoE head (H1..H5): --head single / an H0 '
+                         'checkpoint has a plain Conv3d classifier with no experts or gate to analyze.')
     source = args.source
     synthetic_kind = args.synthetic if source == 'synthetic' else None
     if args.gate_mode == 'auto':
+        has_gate = isinstance(classifier, MoEHead) and classifier.fusion == 'adaptive'
         applied_mode = 'handset' if (args.random and source == 'synthetic'
-                                     and synthetic_kind == 'structured') else 'init'
+                                     and synthetic_kind == 'structured' and has_gate) else 'init'
     else:
         applied_mode = args.gate_mode
     if applied_mode == 'handset':

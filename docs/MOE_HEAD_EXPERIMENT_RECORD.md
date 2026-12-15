@@ -2,7 +2,7 @@
 
 [返回 README](../README.md) · [实验手册](research_guide_zh.md) · [实验设计](MOE_HEAD_EXPERIMENT_DESIGN.md) · [训练入口](../semi/FixMatchMoE.py) · [启动脚本](../scripts/run_moe_head_ablation.sh)
 
-状态：实现、单元/探针测试、启动器检查与冒烟测试已完成；**未进行任何完整训练**（FLARE10 75 epoch 训练未运行），因此本文件没有训练结果。运行日期：2026-12-15/16（UTC；北京时间=UTC+8）。完整冒烟首轮完成于 2026-12-15T18:09:50Z，为统一推荐文案重跑后于 **18:13 UTC** 落盘（数据表不变；最终 `smoke.json` 467,607 B、`smoke.md` 32,384 B）。本地 `moe_smoke_results/` 已到达（`smoke.json`、`smoke.md`、`smoke_notes.md`、`probe_summary.md`、`probes/`）。文档初版已随 `5a4e56e` 提交；本记录与设计的最新修订为工作树修改（待 lead 收尾提交）。本文件记录实际执行过的命令、观测到的数字与仍未完成的事项。
+状态：实现、单元/探针测试、启动器检查与冒烟测试已完成；**未进行任何完整训练**（FLARE10 75 epoch 训练未运行），因此本文件没有训练结果。运行日期：2026-12-15/16（UTC；北京时间=UTC+8）。完整冒烟首轮完成于 2026-12-15T18:09:50Z，为统一推荐文案重跑后于 **18:13 UTC** 落盘（数据表不变；最终 `smoke.json` 467,607 B、`smoke.md` 32,384 B）。本地 `moe_smoke_results/` 已到达（`smoke.json`、`smoke.md`、`smoke_notes.md`、`probe_summary.md`、`probes/`）。文档已随 `5a4e56e`、`54ac95f`、`a02331e` 与收尾提交（`git log -1`）入库；本文件记录实际执行过的命令、观测到的数字与仍未完成的事项。
 
 ## 1. 环境与仓库状态
 
@@ -10,7 +10,9 @@
 - 解释器：`/home/hongyu/miniconda3/envs/ecai/bin/python`；Python 3.10.19，torch `2.10.0+cu128`，CUDA 12.8，8×RTX 4090（记录时 GPU 0–3 空闲、4–7 被其他任务占用）。
 - 数据：FLARE10（`configs/flare/flare10.yaml`）：`nclass=14`、75 epoch、batch 4、lr 0.1、`conf_thresh=0.95`、crop `64×128×128`、`labelnum=10`；数据目录别名 `data/FLARE22-320`。`mDice` 对 13 个前景类取平均（`nclass−1`，背景不计入）。
 - 写记录/收尾时的服务器提交（`git log --oneline`，自新到旧）：
-  - `06cff19 docs(research): sequence SCD and MoE experiments with paired controls and budgets`（HEAD）
+  - `a02331e docs(moe): finalize smoke measurements, routing criteria and verification record`（写记录时 HEAD；随后收尾提交为 `git log -1`）
+  - `54ac95f docs(moe): refine routing criteria and update experiment measurements`
+  - `06cff19 docs(research): sequence SCD and MoE experiments with paired controls and budgets`
   - `5a4e56e docs(moe): specify fusion scaling, experimental controls and smoke results`（设计/记录初版；另修 `models/moe_head.py` 文档与 `README.md`）
   - `8e2f3de test(moe): exercise gate initialization, auxiliary gradients and routing on CPU`（`scripts/smoke_moe_head.py`）
   - `539a9c7 feat(moe): probe routing and expert diversity with synthetic controls and checkpoints`（`scripts/analyze_moe_routing.py`、`tests/test_moe_probe.py`）
@@ -20,7 +22,7 @@
   - `c64e8cc fix(models): keep the single Conv3d classifier unless a head is explicitly selected`
   - `cf7ffd8 docs(research): add SCD and MoE workflows to the experiment guide`
   - `9675eb7 feat(moe): add gated classification heads and paired FixMatch ablations`
-- 并发 SCD 工作已合入；MoE 核心/启动器在 `9675eb7`，默认头归一在 `c64e8cc`，teacher 采样修复在 `7bfa2e1`，探针/探针测试在 `539a9c7`，冒烟脚本在 `8e2f3de`，文档初版在 `5a4e56e`，随后 `06cff19` 调整研究顺序/预算。写记录时 `git status` 仅剩 `docs/MOE_HEAD_EXPERIMENT_DESIGN.md`、`docs/MOE_HEAD_EXPERIMENT_RECORD.md` 为工作树修改（本记录与设计的最新修订，待 lead 收尾提交）；其余 MoE/探针/冒烟/测试与文档初版均已入库。
+- 并发 SCD 工作已合入；MoE 核心/启动器在 `9675eb7`，默认头归一在 `c64e8cc`，teacher 采样修复在 `7bfa2e1`，探针/探针测试在 `539a9c7`，冒烟脚本在 `8e2f3de`，文档在 `5a4e56e`/`54ac95f`/`a02331e` 及收尾提交，研究顺序/预算在 `06cff19`。收尾时服务器工作树干净（`git status` 无输出）。
 - **默认分类头归一化**（最终集成）：入口 `--head` 默认值与 `build_moe_model` 默认值改为 `single`（`DEFAULT_HEAD='single'`；`tests/test_moe_head.py` 期望默认 `single`、`default_exp` 为 `FixMatchMoE_single_FLARE10_seed2026`，aux 校验用例显式传 `--head adaptive`）。只改变“不指定头时”的默认行为；启动器始终显式传 `--head`，H0/H1..H5 臂定义不变，基线 H0 仍为 `--head single`。
 - 训练入口只支持 `--paradigm ema_teacher`；`cps`/`no_ts` 被 `validate_args` 拒绝（其它入口不受影响）。
 - **收尾修复（工作树）**：verifier 发现 `MoEStats` 的教师 pending 采样原为 `sample=(slice(None), slice(None), *self.strides)`，只索引了单个 `(2,4,4)` 体素；已改为逐维步长切片 `[slice(None, None, int(s)) for s in strides]`，测试更新（`teacher_voxels == 8*8*8`）；修复后 28 passed。修复前无任何训练运行，**没有实验结果受影响**；冒烟的教师接受率是整批（full-batch）估计、不经过该 hook，数字不受影响。并发的 SCD `HeadStats`（`semi/FixMatchSCD.py`）存在相同的整数索引模式，本次**未改动**（避免触碰 SCD 工作），建议单独修复。
@@ -36,7 +38,7 @@
 | `scripts/smoke_moe_head.py` | 已提交（`8e2f3de`） | A–F 六组冒烟（不训练） |
 | `scripts/analyze_moe_routing.py` | 已提交（`539a9c7`） | 事后路由探针（`routing.json`/`routing.md`/`alpha_maps.npz`/PNG） |
 | `tests/test_moe_probe.py` | 已提交（`539a9c7`） | **9** 个探针/区域/相关性/检查点回退测试 |
-| `docs/MOE_HEAD_EXPERIMENT_DESIGN.md`、`docs/MOE_HEAD_EXPERIMENT_RECORD.md` | 初版已提交（`5a4e56e`）；最新修订为工作树修改，待 lead 收尾提交 | 设计（预注册）与本记录 |
+| `docs/MOE_HEAD_EXPERIMENT_DESIGN.md`、`docs/MOE_HEAD_EXPERIMENT_RECORD.md` | 已提交（`5a4e56e`、`54ac95f`、`a02331e` 与收尾提交） | 设计（预注册）与本记录 |
 | `README.md` | 修改中（lead） | 研究列表/工作流入口（本次不改） |
 | `docs/research_guide_zh.md` | 已提交/由 lead 维护 | 实验手册 MoE 入口（本次不改） |
 
@@ -76,8 +78,8 @@ bash scripts/run_moe_head_ablation.sh --python /home/hongyu/miniconda3/envs/ecai
 ### 3.3 冒烟运行
 
 - **快速 dry validation（不作为记录数据来源）**：`CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 python scripts/smoke_moe_head.py --quick --with-data --with-probe --out results/moe_head_smoke_quick`，89.8s；用于完整运行前核对脚本/字段/探针 F 组。
-- **完整冒烟（记录数据来源）**：`CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 python scripts/smoke_moe_head.py --with-data --with-probe --out results/moe_head_smoke`；首轮约 150.2s，18:09:50Z 完成；推荐文案修正后重跑，**18:13 UTC** 落盘（数据表不变）。seeds：synthetic `2026–2030`（5）、real `2026–2028`（3）、gate 3、aux/trajectory 2、diversity 3。输出 `results/moe_head_smoke/smoke.json`（**467,607 B**）、`smoke.md`（**32,384 B**）与 `probes/`（`routing.json`/`routing.md`/`alpha_maps.npz`/PNG 等；**无 `smoke_notes.md`**）。
-- 本文件数字取自最终 `results/moe_head_smoke/smoke.md`/`smoke.json`（18:13 UTC）。本地 `C:\Users\16025\PythonProjects\QTrading\moe_smoke_results\` 已到达：`smoke.json` 467,607 B、`smoke.md` 32,384 B、`smoke_notes.md` 18,272 B、`probe_summary.md`、`probes/`（`smoke_notes.md` 是本地笔记；服务器 `results/moe_head_smoke/` 只有 `smoke.json`/`smoke.md`/`probes/`）。
+- **完整冒烟（记录数据来源）**：`CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 python scripts/smoke_moe_head.py --with-data --with-probe --out results/moe_head_smoke`；首轮约 150.2s，18:09:50Z 完成；推荐文案修正后重跑，**18:13 UTC** 落盘（数据表不变）。seeds：synthetic `2026–2030`（5）、real `2026–2028`（3）、gate 3、aux/trajectory 2、diversity 3。输出 `results/moe_head_smoke/smoke.json`（**467,607 B**）、`smoke.md`（**32,384 B**）、`smoke_notes.md`、`probe_summary.md` 与 `probes/`（`routing.json`/`routing.md`/`alpha_maps.npz`/PNG 等）。
+- 本文件数字取自最终 `results/moe_head_smoke/smoke.md`/`smoke.json`（18:13 UTC）。本地 `C:\Users\16025\PythonProjects\QTrading\moe_smoke_results\` 与服务器 `results/moe_head_smoke/` 内容一致（含 `smoke_notes.md`、`probe_summary.md`、`probes/`）。
 - **没有运行任何完整训练（75 epoch）**。冒烟中的短轨迹（D2：30 步、仅分类头、固定特征、无无标签损失）只是局部机制探测，不是训练结果。
 
 ## 4. 冒烟结果
@@ -187,9 +189,12 @@ bash scripts/run_moe_head_ablation.sh --python /home/hongyu/miniconda3/envs/ecai
 6. **H5 与 H4_DIVBAL 同配置**：命令行除 `--exp` 外相同；两者都跑时是同配置重复，不是独立证据，可用于估计该辅助配置的运行间波动（若同 GPU）。
 7. **默认 `--head`**：最终集成时由 `adaptive` 归一为 `single`（`c64e8cc`）；启动器显式传 `--head`，实验臂不变；`--head single` 时没有 gate/alpha/head 配置字段（探针在有 `moe_config` 时以 `moe_config` 为准，否则回退 CLI 头参数）。
 8. **测试计数**：最终 19（MoE 头，含 `test_default_classifier_is_one_pointwise_conv`）+ 9（探针）= 28 passed（修复后实测 50.85s）。lead 早先的 18 是新增默认头测试前；本地镜像当时 18。最终以服务器同步后重跑为准。
-9. **冒烟输出文件**：服务器 `results/moe_head_smoke/` 为 `smoke.json`、`smoke.md`、`probes/`（**无 `smoke_notes.md`**）；本地 `moe_smoke_results/` 副本另含 `smoke_notes.md` 与 `probe_summary.md`。`probes/` 的 `routing.json`/`routing.md`/`alpha_maps.npz`/PNG 是 F 组校验的产物。
-10. **本地镜像滞后**：本地 git 仍在 `29fd0f1`，服务器 HEAD 为 `06cff19`；文档/文件以服务器工作树与当前提交为准。MoE/探针/冒烟/测试与 docs 初版均已入库（`7bfa2e1`、`539a9c7`、`8e2f3de`、`5a4e56e`、`06cff19`）；仅本记录/设计的最新修订为工作树修改，待 lead 收尾提交与本地镜像同步。
+9. **冒烟输出文件**：服务器 `results/moe_head_smoke/` 与本地 `moe_smoke_results/` 均含 `smoke.json`、`smoke.md`、`smoke_notes.md`、`probe_summary.md`、`probes/`（`probes/` 的 `routing.json`/`routing.md`/`alpha_maps.npz`/PNG 是 F 组校验的产物）。
+10. **本地镜像**：本地 git 仍停在 `29fd0f1`（未 fast-forward 到服务器 HEAD）；工作树文件已与服务器同步。文档/文件以服务器工作树与当前提交为准。MoE/探针/冒烟/测试和文档均已入库（`7bfa2e1`、`539a9c7`、`8e2f3de`、`5a4e56e`、`a02331e` 与收尾提交）。
 11. **探针/冒烟接口补充**：探针还支持 `--handset-std`、`--synthetic-shape`、`--synthetic-seed`、`--base_dir`、`--no-shuffle`、`--no-save-png`；`--source data` 为确定性中心裁剪（smoke B 的真实批次用 SemiOrgan 固定 crop，`np.random.seed(1234)`，GT 前景 0.1280）；检查点 `moe_config` 优先，无 `moe_config` 时回退 CLI 头参数（单头可由 `classifier.weight` 推断）。合成-only 探针分支单测（约 13.1s，标签掩码 shape 修复后）不影响 full 数据运行；快速冒烟目录已删除，记录只使用 final full 运行。
+12. **验证节奏（收尾核对后的实际口径）**：FLARE10 `dataset=flare22` → `val_every=1`，验证为 epoch **52..74 共 23 次**（不是 12 次）；`mHD95` 实际只在 **73、74 两次** 计算（`utils/semi_runner.py::_is_last_n_val_epochs` 对 `every=1` 的既有行为；`last_mhd95_*` 取自 74）。`best_mdice_model`/`best_mdice_ema` 是这 23 次上的最大值。设计 §6/§7.1/§10 已按实际修正；这是共享 runner 的既有行为，MoE 入口未改动它。
+13. **探针范围/限制（收尾）**：`--head single`/H0 检查点没有专家与门控，探针以明确错误退出；`--gate-mode auto` 只在 `--random` + 合成结构化 + `adaptive` 时启用 handset，非 adaptive 臂退回 `init`（可测头间/区域 logits，但无 `alpha`/路由判定，`passed=False` 属预期）；`gate_scope=sample` 的 patch 内 shuffle 恒为 0（构造性质），探针未实现跨样本置换，应看跨样本 `alpha` std 与训练期 `alpha_std_mean`/跨 seed 证据；`--dataset` 是 `--cli_dataset` 的别名（两种写法均可用）。设计 §12.4 已注明。
+14. **续训风险（verifier 指出，代码未改 runner）**：`training_protocol` 不含 `head`/`fusion`/`num_heads`/`expert_prior`/`head_scale`/`gate_*`/aux 权重；`moe_config` 写入检查点但续训时未校验。同形状配置变更（如 `div_weight 0.05→0.2`、`gate_temp`、`gate_scope`）若复用同一 `--exp` 会静默续训。任何配置变更必须换新 `--exp`；中断续训只用于配置完全相同的运行（设计 §10 已写明）。启动器以 arm 名生成不同 `--exp`，正常流程不受影响。
 
 ## 7. 未运行项、计划命令与开放项
 
@@ -217,10 +222,8 @@ bash scripts/run_moe_head_ablation.sh --python "$PY" --seeds 2026,1024,2027 --ar
 
 - [ ] 完整训练（阶段 1–3），按设计 §9 判定；未运行前不报任何性能结论。
 - [ ] 训练后检查点探针：`scripts/analyze_moe_routing.py --checkpoint <run>/latest.pth --split val --limit <N> --out <dir>`；`ep*_m*_ema*.pth` 需显式给头参数。
-- [ ] lead 收尾提交：`docs/MOE_HEAD_EXPERIMENT_DESIGN.md`、`docs/MOE_HEAD_EXPERIMENT_RECORD.md` 的最新修订（工作树修改）；同步本地镜像到服务器 HEAD（`06cff19` 之后）；提交后在 §1/§2/§8 补记 commit 号。
 - [ ] 单独修复 SCD `HeadStats` 的教师采样整数索引模式（本次未改，避免触碰 SCD 工作）并复核其接受率数值。
 - [ ] 采集一次本研究重复波动（`H0` 或 `H4` 在 seed 2026 的重复，或同 GPU 下 `H5` vs `H4_DIVBAL`）。
-- [ ] 修正规格文档 `MOE_HEAD_IMPLEMENTATION_SPEC.md` §Arms 的 `split` 公式（与实现对齐；本次未改既有文件）。
 - [ ] 最终同步后复核测试（28 passed）与 `.pth` 中 `moe_config`/`head` 字段。
 
 ## 8. 变更记录
@@ -238,5 +241,6 @@ bash scripts/run_moe_head_ablation.sh --python "$PY" --seeds 2026,1024,2027 --ar
 | 2026-12-15 约 18:14 | lead 修正 `models/moe_head.py` 模块 docstring（unit/split 尺度）与 `semi/FixMatchMoE.py` 的 concat 初始化注释 | 与实现/设计对齐 |
 | 2026-12-15 约 18:14–18:16 | 收尾提交入库：`7bfa2e1`（teacher 采样）、`539a9c7`（探针脚本+探针测试）、`8e2f3de`（冒烟脚本）、`5a4e56e`（文档初版/README/docstring）、`06cff19`（研究顺序与预算）；本地 `moe_smoke_results/` 副本到达 | 与本文档记录一致 |
 | 2026-12-15 约 18:15–18:20 | 按 lead/verifier 反馈修订文档：13 个前景类（`nclass−1`）；相关改为跨 patch 汇总的体素级（描述性、不作显著性推断）；handset 映射（边界头 0、内部头 1、边界纹理头 2）；D2 30 步与 full 数字；teacher 采样修复记录；`moe_smoke_results` 状态；commit 状态；重同步到服务器 `docs/` | 完整训练未运行；设计预注册语义不变 |
+| 2026-12-15 约 18:20–18:30 | 收尾核对（verifier 终审）：设计验证节奏改为 23 次验证（52..74）、HD95 73/74 两次；探针命令 `--cli_dataset`（并支持 `--dataset` 别名）；探针 `--head single` 明确报错、非 adaptive 自动退回 `init`；记录更新 commit/`smoke_notes` 状态、探针限制、续训风险；提交 `a02331e` + 收尾提交 | 无训练运行；代码行为不变（除探针边界处理与 `--dataset` 别名） |
 
 （后续变更按设计 §11 追加：日期、原配置、原因、影响的对比与结论；已有运行不删除、不覆盖。收尾提交完成后应在 §1/§2 补记 docs 修订的 commit 号。）

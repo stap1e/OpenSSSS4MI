@@ -164,7 +164,7 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 | 训练预算与优化器 | 75 epoch，每 epoch 500 次迭代；`--loss_u_weight 1.0`；`--protocol fast`；`--paradigm ema_teacher`（入口只支持它）；AdamW（`lr 0.1`，`betas (0.9,0.999)`，`wd 1e-3`）；poly 衰减 `(1−step/total)^0.9`；EMA `min(1−1/(t+1),0.996)`；门控/组合器/专家与编码器同优化器、同权重衰减 |
 | 半监督损失 | 有标签 `L_CE+L_Dice`（各 1/2）；无标签：教师弱视图置信度 ≥`conf_thresh`（YAML 0.95）的体素，`L_u` 权重 1.0；`ignore_mask!=255`；`asU=False`；`--conf_thresh` 可覆盖，本研究不做阈值扫描 |
 | 精度与确定性 | `--amp` 默认开（4090 上 auto 选 bf16/fp16；门控与诊断在 fp32）；`--deterministic` 默认 False（`cudnn.benchmark=True`）；不把单次微小差异当效应 |
-| 验证与模型选择 | 从 epoch 52 起每 2 个 epoch（52,54,…,74，共 12 次）；`mDice` 每次计算，`mHD95` 只在最后 3 次（70,72,74） |
+| 验证与模型选择 | 从 epoch 52 起每个 epoch（52,53,…,74，共 23 次；FLARE10 `dataset=flare22` → `val_every=1`）；`mDice` 每次计算，`mHD95` 只在最后 2 次（73,74，`_is_last_n_val_epochs` 对 `every=1` 的既有行为） |
 | 初始化与环境 | `seed_everything(args.seed)` 后构建模型再 `kaiming_normal_init_weight`；同 seed 编码器/解码器/原分类卷积逐位一致、RNG 状态一致（§3.5）；`10.20.49.124`，`/home/hongyu/OpenSSSS4MI`，`ecai` 环境，8×RTX 4090；记录时 GPU 0–3 空闲、4–7 占用（详见记录） |
 
 主表全部用 `fast`，不混入 `reference`；`reference` 只用于纯臂独立核对（若做，单独报告）。启动器 `--gpus auto` 选空闲显存 ≥16000 MiB 且利用率 ≤15% 的卡，显式 `--gpus` 可覆盖；同 seed 各臂按 seed 分组相邻启动，并发运行可能落在不同 GPU，跨 GPU 的微小差异计入运行波动。不改变数据划分、阈值、增强/学习率/EMA；任何这类改变都不是本实验的臂，必须另起实验名并单独报告。
@@ -176,11 +176,11 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 | 字段 | 含义 |
 |---|---|
 | `best_mdice_model` / `best_mdice_ema` | 学生在验证集上的最优 `mDice` / EMA 教师最优 `mDice`（FLARE10：13 个前景类 = `nclass−1`，背景不计入；FLARE10 `nclass=14`）；`best_mdice_primary=max(二者)`，为主比较指标（报告中的 `Primary mDice`） |
-| `best_epoch_model` / `best_epoch_ema`、`last_mhd95_model` / `last_mhd95_ema` | 最优 epoch；最后一次验证（epoch 74）的均值 HD95（只在最后 3 次验证计算） |
+| `best_epoch_model` / `best_epoch_ema`、`last_mhd95_model` / `last_mhd95_ema` | 最优 epoch；最后一次验证（epoch 74）的均值 HD95（只在最后 2 次验证，73/74，计算） |
 | `epochs_completed` / `total_epochs` | 完成/总 epoch（75）；启动器据此跳过已完成运行、识别 `PARTIAL` |
 | `total_train_time_sec`、`peak_gpu_mem_gb`、`last_epoch_throughput_samples_per_sec` | 运行成本 |
 
-`summary.json` 不保存“最后一个 epoch 的 Dice”或逐 case Dice；逐类 Dice 在验证日志中，`best_mdice_*` 即模型选择值。验证只在训练后 30% 进行，`best_*` 是 12 次验证上的最大值，与“最终 epoch”含义不同；各臂同口径，本文不混用 `best` 与“最后”。
+`summary.json` 不保存“最后一个 epoch 的 Dice”或逐 case Dice；逐类 Dice 在验证日志中，`best_mdice_*` 即模型选择值。验证只在训练后 30% 进行，`best_*` 是 23 次验证上的最大值，与“最终 epoch”含义不同；各臂同口径，本文不混用 `best` 与“最后”。
 
 ### 7.2 路由、分化与接受率（epoch 诊断）
 
@@ -259,7 +259,7 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 6. **分组/参数化混杂**：`H4_GROUPED` 同时改变每头输入维度（4 vs 16）、每头初始方差（`v/K` vs `v`）、参数量与权库参数化；`variance` 只保证均匀融合总方差一致。`H3` 是辅助对照；`grouped` 要求 `K|C`（16），限制 K。`split` 块沿用原分类卷积 fan-in 的 kaiming 尺度，每块初始方差 `v/K`，K 块相加才为 `v`；`split` 不是“K 个各自方差为 `v` 的独立分组卷积相加”。`grouped` 的 `avg` 等权时等价于“基线权重+K 组偏置和”，没有引入新权重函数类。
 7. **辅助权重已冻结**：`div 0.05`、`balance 0.01` 经冒烟确认（启动脚本默认，见记录）；正式训练开始后不再改（改了就是新实验名）。`gate_entropy_weight` 不在默认臂中（默认 0；如需，用 `-- EXTRA_ARGS` 另跑并标探索性）。
 8. **训练尚未发生**：所有性能结论、H1–H5 判定尚未产生；运行时间估计来自 SCD 阶段一（约 8–10 h/run），实际以首次运行 `summary.json` 为准。GPU 可能被其他任务占用（记录时 4–7 忙），自动选卡可能减少并发，不保证在给定时限内完成全部组合。正式核心只有 3 个 seed；n=3 时均值/标准差极不稳定，`Supported` 门槛仍可能受单次异常运行影响；不用 p 值作硬门槛，不把“未达阈值”写成“无差异”。
-9. **模型选择与协议限制**：`best_mdice_primary` 是 12 次验证上的最大值，与“最后 epoch”不同；`summary.json` 不保存最后 epoch Dice 或逐 case Dice，逐类 Dice 只在日志，逐 case 分析需额外推理（未实现）；HD95 只算最后 3 次验证。辅助臂只能在 `ema_teacher+fast` 下运行；`reference` 不能与辅助权重同用；`cps`/`no_ts` 在本入口被拒绝。主表不能混入 `reference`；H0 的 `reference` 与 `fast` 一致性未在本矩阵中系统检验。
+9. **模型选择与协议限制**：`best_mdice_primary` 是 23 次验证上的最大值，与“最后 epoch”不同；`summary.json` 不保存最后 epoch Dice 或逐 case Dice，逐类 Dice 只在日志，逐 case 分析需额外推理（未实现）；HD95 只算最后 2 次验证（73/74；`_is_last_n_val_epochs` 对 `every=1` 的既有行为）。辅助臂只能在 `ema_teacher+fast` 下运行；`reference` 不能与辅助权重同用；`cps`/`no_ts` 在本入口被拒绝。主表不能混入 `reference`；H0 的 `reference` 与 `fast` 一致性未在本矩阵中系统检验。**续训风险**：`training_protocol` 不含头/门控/辅助配置，`moe_config` 只写入检查点、不在续训时校验；同形状配置变更（如 `div_weight 0.05→0.2`、`gate_temp`、`gate_scope`）若复用同一 `--exp` 会静默续训。任何配置变更必须使用新 `--exp`（见 §11）；中断续训只用于配置完全相同的运行。
 10. **复现、并发编辑与未覆盖变体**：实现基于提交 `29fd0f1`+未提交的共享 runner hook 与 SCD 并行改动（后续已提交为 `9675eb7`/`c64e8cc` 等，见记录）；完整复现需记录仓库状态、运行目录 `code/` 副本与运行戳。默认 `--deterministic False`，同 seed 不保证逐位一致；H5/H4_DIVBAL 若在不同 GPU 上跑，差异含 GPU 因素；8×4090 与其他研究共用，wall-clock 波动不应直接当算法成本差异。`gate_norm=l2`、`gate_init_std>0`、`gate_entropy_weight>0`、`avg/concat` 的 `grouped`/`unit` 变体、非 2/4/8 的 K 不在默认臂表，只能经 `-- EXTRA_ARGS` 临时运行；`H4_UNIT` 只覆盖 `full`，`grouped+unit` 需 `--arms H4_UNIT -- --expert_prior grouped`（未纳入主矩阵）。
 
 ## 11. 变更规则
@@ -333,18 +333,19 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 "$PY" scripts/smoke_moe_head.py \
     --device cpu --seeds 2026,2027,2028,2029,2030 --with-data --with-probe --out results/moe_head_smoke/
 
 # 路由探针：随机模型 / 零假设（α 均匀、无输入依赖）
-"$PY" scripts/analyze_moe_routing.py --random --dataset FLARE10 --device cpu \
+"$PY" scripts/analyze_moe_routing.py --random --cli_dataset FLARE10 --device cpu \
     --source synthetic --synthetic iid --gate-mode init --out <dir>
 
 # 路由探针：结构化合成特征 + 手工门控（已知模式校验）
-"$PY" scripts/analyze_moe_routing.py --random --dataset FLARE10 --device cpu \
+"$PY" scripts/analyze_moe_routing.py --random --cli_dataset FLARE10 --device cpu \
     --source synthetic --synthetic structured --gate-mode handset --out <dir>
 
 # 路由探针：训练检查点（H4/H5；--source data 读 split 的 labeled_h5 中心裁剪）
-"$PY" scripts/analyze_moe_routing.py --checkpoint <run>/latest.pth --dataset FLARE10 \
+"$PY" scripts/analyze_moe_routing.py --checkpoint <run>/latest.pth --cli_dataset FLARE10 \
     --split val --limit <N> --device cpu --out <dir>
 ```
 
+- 探针范围与限制：探针面向 MoE 头（`avg`/`concat`/`split`/`adaptive`）；`--head single`/H0 检查点没有专家与门控，脚本以明确错误退出。`--gate-mode auto` 只在 `--random` + 合成结构化 + `adaptive` 时启用 handset，非 adaptive 臂自动退回 `init`；非 adaptive 臂仍可测头间分化/区域 logits，但没有 `alpha`/路由判定（`passed=False` 属预期）。`gate_scope=sample` 的 patch 内体素 shuffle 恒为 0（构造性质），探针未实现跨样本置换；该臂的输入相关性应看 `alpha` 跨样本 std 与训练期 `alpha_std_mean`/跨 seed 证据（§4.2）。`--cli_dataset` 也可写作 `--dataset`（别名）。
 - 探针检查点：`--checkpoint` 由 `moe_config` 重建头并加载 `state['model']`（`moe_config` 优先）；`--head/--num_heads/...` 只在检查点无 `moe_config` 或 `--random` 时回退（无 `moe_config` 的单头可由 `classifier.weight` 推断）。`latest.pth` 含 `moe_config`/`head`；`ep*_m*_ema*.pth` 只含权重，须显式给头参数。
 - 探针 `--gate-mode auto|init|handset|random`（`handset` 把门控行设为已知通道：头 0 梯度、头 1 局部均值、头 2 局部 std、头 3 前景掩码；`init` 为零假设；`random` 为随机非零门控）与 `--source data|synthetic`、`--synthetic structured|iid`、`--handset-std`、`--synthetic-shape`、`--synthetic-seed`、`--crop D,H,W`、`--seed`、`--gate-random-std`、`--base_dir`、`--no-shuffle`、`--no-save-png` 为相对规格的补充参数；`--source data` 为确定性中心裁剪，`--source synthetic` 生成椭球 GT+带纹理亮前景。输出（JSON+MD）：`alpha` 均值/std/熵/份额、跨体素 std、`max|α−1/K|`、shuffle 前后 `mean|Δα|`、门控权重范数；6 邻域区域（边界/内部/背景）的 `alpha` 均值与计数；`alpha_k` 与梯度/局部 std/局部均值的 Pearson+Spearman（跨 patch 汇总的体素级）；逐头权重余弦、logit 相关、argmax 一致率、logit std；`checks` 块（uniform/gate-zero/shuffle-zero/known-pattern）；`alpha_maps.npz` 与中切片 PNG。
 - 数据：`--source data` 读该 split 的 `labeled_h5` 体数据做确定性中心裁剪（不经过 SemiOrgan）；`--source synthetic` 生成椭球 GT+带纹理亮前景；`--random` 用于零假设校验。区域/代理/置换的具体实现以脚本为准；§4 是协议要求，若实现细节不同，记录中列明并以实现为准。
