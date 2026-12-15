@@ -1,0 +1,5 @@
+# Install after the base PyTorch environment described in README.md
+pytest>=7
+matplotlib>=3.6
+pandas>=1.5
+openpyxl>=3.1
