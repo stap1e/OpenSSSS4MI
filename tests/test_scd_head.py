@@ -241,7 +241,7 @@ def test_scd_arm_trains_and_reports_scale():
 def test_parser_and_default_exp():
     parser = get_parser('FLARE10')
     args = parser.parse_args([])
-    assert args.head == 'scd' and args.scd_scale_init == SCD_SCALE_INIT
+    assert args.head == 'linear' and args.scd_scale_init == SCD_SCALE_INIT
     assert args.paradigm == 'ema_teacher' and args.loss_u_weight == 1.0
     assert args.conf_thresh is None  # the dataset YAML's threshold
     expected = {
@@ -341,7 +341,7 @@ def test_train_main_end_to_end(tmp_path, monkeypatch, own_global_log):
     config.write_text(yaml.safe_dump(cfg))
     args = get_parser('FLARE10').parse_args([
         '--protocol', 'reference', '--device', 'cpu', '--base_dir', str(tmp_path), '--config', str(config),
-        '--checkpoint_path', str(tmp_path), '--exp', 'tiny', '--no-compute_hd95', '--scd_scale_init', '4'])
+        '--checkpoint_path', str(tmp_path), '--exp', 'tiny', '--no-compute_hd95', '--head', 'scd', '--scd_scale_init', '4'])
     run = SCDRun()
     cp_path = tmp_path / 'run'
     (cp_path / 'log').mkdir(parents=True)
@@ -540,3 +540,10 @@ def test_acceptance_match_interpolates_between_swept_thresholds(tmp_path):
     assert '| scd_fixed | 2026 | - | - | 0.600 | - | - | - | - |' in text
     assert '| scd | 1 | 0.0500 | 0.0500 | 0.0200 | 0.0200 | 0.0275 | 0.0275 |' in text
     assert '| linear | 2026 | yaml | 0.600 | 0.700 | 0.100 | 0.7500 | 0.7400 | 3/3 |' in text
+
+
+def test_unknown_head_cannot_select_scd():
+    import argparse
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        build_model(4, head='typo')

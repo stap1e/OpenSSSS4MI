@@ -563,7 +563,7 @@ def test_moe_run_csv_summary_and_single_head(tmp_path):
 def test_parser_defaults_aliases_and_validation():
     parser = get_parser('FLARE10')
     args = parser.parse_args([])
-    assert (args.head, args.num_heads, args.expert_prior, args.head_scale) == ('adaptive', 4, 'full', 'variance')
+    assert (args.head, args.num_heads, args.expert_prior, args.head_scale) == ('single', 4, 'full', 'variance')
     assert (args.gate_scope, args.gate_hidden, args.gate_temp, args.gate_init_std, args.gate_norm) == (
         'voxel', 0, 1.0, 0.0, 'none')
     assert (args.div_weight, args.balance_weight, args.gate_entropy_weight) == (0.0, 0.0, 0.0)
@@ -572,7 +572,7 @@ def test_parser_defaults_aliases_and_validation():
         assert normalize_head(alias) == canonical
     with pytest.raises(SystemExit):
         parser.parse_args(['--head', 'not-a-head'])
-    assert default_exp(parser.parse_args([]), 'FixMatchMoE') == 'FixMatchMoE_adaptive_k4_FLARE10_seed2026'
+    assert default_exp(parser.parse_args([]), 'FixMatchMoE') == 'FixMatchMoE_single_FLARE10_seed2026'
     assert default_exp(parser.parse_args(['--head', 'avg']), 'FixMatchMoE') == 'FixMatchMoE_avg_k4_FLARE10_seed2026'
     assert default_exp(parser.parse_args(['--head', 'split']), 'FixMatchMoE') == 'FixMatchMoE_split_k4_grouped_FLARE10_seed2026'
     assert default_exp(parser.parse_args(['--head', 'adaptive', '--div_weight', '0.05', '--balance_weight', '0.01']),
@@ -741,6 +741,22 @@ def test_train_main_end_to_end_aux_fast_step(tmp_path, monkeypatch):
     text = (cp_path / 'log' / 'tiny_aux').read_text()
     assert 'Iters: 6/6' in text and 'loss:' in text
     # The custom step exists only for aux runs.
-    ref_args = get_parser('FLARE10').parse_args(['--protocol', 'fast', '--div_weight', '0.05'])
+    ref_args = get_parser('FLARE10').parse_args(['--head', 'adaptive', '--protocol', 'fast', '--div_weight', '0.05'])
     assert make_step_ema_teacher_moe(ref_args) is not None
     assert make_step_ema_teacher_moe(get_parser('FLARE10').parse_args(['--protocol', 'fast'])) is None
+
+
+
+def test_default_classifier_is_one_pointwise_conv():
+    from semi.FixMatchSCD import build_model
+
+    for make_model in (lambda: unet_3D_wtcls(1, 4),
+                       lambda: semi_runner._default_model_fn(None, {'nclass': 4}),
+                       lambda: build_model(4),
+                       lambda: build_moe_model(1, 4)):
+        model = make_model()
+        assert type(model) is unet_3D_wtcls
+        assert type(model.classifier) is nn.Conv3d
+        assert model.classifier.kernel_size == (1, 1, 1)
+        assert model.classifier.out_channels == 4
+        assert set(model.classifier.state_dict()) == {'weight', 'bias'}

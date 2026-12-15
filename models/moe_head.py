@@ -61,7 +61,7 @@ MOE_HEAD_SCALES = ('variance', 'unit')
 MOE_GATE_SCOPES = ('voxel', 'sample')
 MOE_GATE_NORMS = ('none', 'l2')
 
-DEFAULT_HEAD = 'adaptive'
+DEFAULT_HEAD = 'single'
 DEFAULT_NUM_HEADS = 4
 DEFAULT_EXPERT_PRIOR = 'full'
 DEFAULT_HEAD_SCALE = 'variance'
@@ -570,7 +570,7 @@ class unet_3D_wtcls_moe(unet_3D_wtcls):
         return out
 
 
-def build_moe_model(in_chns, class_num, head='adaptive', **head_kwargs):
+def build_moe_model(in_chns, class_num, head=DEFAULT_HEAD, **head_kwargs):
     """Build the plain baseline head (``single``) or an MoE-wrapped ``unet_3D_wtcls``."""
     if head == 'single':
         return unet_3D_wtcls(in_chns=in_chns, class_num=class_num)

@@ -39,6 +39,7 @@ if project_root not in sys.path:
 
 from models.moe_head import (  # noqa: E402
     DIAG_STRIDES,
+    DEFAULT_HEAD,
     MOE_HEADS,
     MoEHead,
     build_moe_model,
@@ -530,10 +531,10 @@ def default_exp(args, method_name):
 def _add_moe_args(parser):
     group = parser.add_argument_group('MoE classification head')
     group.add_argument(
-        '--head', type=normalize_head, choices=HEADS, default='adaptive',
-        help='single: baseline linear head. avg: K linear heads averaged. concat: K projections '
+        '--head', type=normalize_head, choices=HEADS, default=DEFAULT_HEAD,
+        help='single (default): baseline linear head. avg: K linear heads averaged. concat: K projections '
              'concatenated then linearly combined. split: 16 channels into K groups, each linearly '
-             'classified then summed. adaptive (default): K linear heads + input-dependent fusion '
+             'classified then summed. adaptive: K linear heads + input-dependent fusion '
              '(figure).',
     )
     group.add_argument('--num_heads', type=int, default=4, help='Number of experts K (default: 4).')

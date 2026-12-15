@@ -56,9 +56,10 @@ def _conf_thresh(value):
     return value
 
 
-def build_model(class_num, head, scale_init=SCD_SCALE_INIT):
+def build_model(class_num, head='linear', scale_init=SCD_SCALE_INIT):
     """`unet_3D_wtcls` with the requested head. Every head is built from the standard class
     conv, so for one seed all of them start from the weights `unet_3D_wtcls` starts from."""
+    head = normalize_head(head)
     if head == 'linear':
         return unet_3D_wtcls(in_chns=1, class_num=class_num)
     if head == 'w_norm_linear':
@@ -216,8 +217,8 @@ def default_exp(args, method_name):
 def _add_scd_args(parser):
     group = parser.add_argument_group('classification head')
     group.add_argument(
-        '--head', type=normalize_head, choices=HEADS, default='scd',
-        help='linear (A0): w_c^T f + b. w_norm_linear (A1): class weights L2-normalised, feature and '
+        '--head', type=normalize_head, choices=HEADS, default='linear',
+        help='linear (A0, default): w_c^T f + b. w_norm_linear (A1): class weights L2-normalised, feature and '
              'bias unchanged. scd_fixed (A2): s * cos(w_c, f) with s frozen at --scd_scale_init. '
              'scd (A3): same with a learned positive scale s. IDs A0..A3 are accepted as aliases.',
     )
