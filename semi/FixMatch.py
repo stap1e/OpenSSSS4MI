@@ -19,8 +19,12 @@ METHOD_NAME = 'FixMatch'
 DEFAULT_PARADIGM = 'ema_teacher'
 
 
+def baseline_defaults(parser):
+    parser.set_defaults(protocol='reference')
+
+
 def get_parser(datasetname):
-    return _base_get_parser(datasetname, default_paradigm=DEFAULT_PARADIGM)
+    return _base_get_parser(datasetname, default_paradigm=DEFAULT_PARADIGM, extra_args_fn=baseline_defaults)
 
 
 def main(args, cfg, save_path, cp_path):
@@ -28,4 +32,4 @@ def main(args, cfg, save_path, cp_path):
 
 
 if __name__ == '__main__':
-    run_cli(__file__, default_paradigm=DEFAULT_PARADIGM)
+    run_cli(__file__, default_paradigm=DEFAULT_PARADIGM, extra_args_fn=baseline_defaults)

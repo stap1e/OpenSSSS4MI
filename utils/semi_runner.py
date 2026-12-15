@@ -1,4 +1,7 @@
 import argparse
+from utils.fixmatch_protocol import (DEFAULT_U_WEIGHT, next_lr, teacher_decay,
+                                     reference_optimizer, protocol_record, configure_determinism)
+from utils.research_cli import dataset_parser
 import gc
 import json
 import logging
@@ -81,7 +84,9 @@ def get_parser(datasetname, default_paradigm='ema_teacher', extra_args_fn=None):
                         help='Treat labeled data as unlabeled: use pseudo labels instead of GT.')
     parser.add_argument('--asU_time', type=int, default=0,
                         help='Epoch at which asU takes effect (only when --asU is set).')
-    parser.add_argument('--loss_u_weight', type=float, default=1.0,
+    parser.add_argument('--protocol', choices=('reference', 'fast'), default='fast',
+                        help='reference: separate FP32 forwards and CPU augmentation. fast: optimized pipeline.')
+    parser.add_argument('--loss_u_weight', type=float, default=DEFAULT_U_WEIGHT,
                         help='Weight of the unlabeled pseudo-label loss.')
     parser.add_argument('--amp', action=argparse.BooleanOptionalAction, default=True,
                         help='Enable AMP mixed precision for GPU training/validation. Default on.')
@@ -193,30 +198,44 @@ def _step_ema_teacher(
     conf_thresh, loss_u_weight, asU_active,
     amp_enabled, amp_dtype,
     model_params, ema_params, model_buffers, ema_buffers,
-    iters,
+    iters, reference=False,
 ):
     n_l = img_x.shape[0]
     n_u = img_s.shape[0]
     loss_ce = torch.zeros((), device=img_x.device, dtype=torch.float32)
     loss_dice = torch.zeros((), device=img_x.device, dtype=torch.float32)
 
-    with torch.no_grad():
-        with torch.amp.autocast('cuda', dtype=amp_dtype, enabled=amp_enabled):
-            if asU_active:
-                preds_teacher = model_ema(torch.cat([img_x, img_w], dim=0))
-                pred_l_w, pred_u_w = preds_teacher.split([n_l, n_u], dim=0)
-            else:
-                pred_u_w = model_ema(img_w)
-        conf_u_w, mask_u_w = pred_u_w.float().softmax(dim=1).max(dim=1)
+    if reference:
+        # 分两次执行学生前向，保留旧版 Dropout 消耗随机数的顺序。
         if asU_active:
-            conf_l_w, mask_l_w = pred_l_w.float().softmax(dim=1).max(dim=1)
-            del preds_teacher, pred_l_w
-        del pred_u_w
+            with torch.no_grad():
+                labeled_teacher = model_ema(img_x)
+                conf_l_w = labeled_teacher.softmax(1).max(1).values
+                mask_l_w = labeled_teacher.argmax(1)
+        pred_l = model(img_x)
+        with torch.no_grad():
+            weak = model_ema(img_w)
+            conf_u_w = weak.softmax(1).max(1).values
+            mask_u_w = weak.argmax(1)
+        pred_u_student_s = model(img_s)
+    else:
+        with torch.no_grad():
+            with torch.amp.autocast('cuda', dtype=amp_dtype, enabled=amp_enabled):
+                if asU_active:
+                    preds_teacher = model_ema(torch.cat([img_x, img_w], dim=0))
+                    pred_l_w, pred_u_w = preds_teacher.split([n_l, n_u], dim=0)
+                else:
+                    pred_u_w = model_ema(img_w)
+            conf_u_w, mask_u_w = pred_u_w.float().softmax(dim=1).max(dim=1)
+            if asU_active:
+                conf_l_w, mask_l_w = pred_l_w.float().softmax(dim=1).max(dim=1)
+                del preds_teacher, pred_l_w
+            del pred_u_w
 
-    with torch.amp.autocast('cuda', dtype=amp_dtype, enabled=amp_enabled):
-        preds_student = model(torch.cat([img_x, img_s], dim=0))
-    pred_l, pred_u_student_s = preds_student.float().split([n_l, n_u], dim=0)
-    del preds_student
+        with torch.amp.autocast('cuda', dtype=amp_dtype, enabled=amp_enabled):
+            preds_student = model(torch.cat([img_x, img_s], dim=0))
+        pred_l, pred_u_student_s = preds_student.float().split([n_l, n_u], dim=0)
+        del preds_student
 
     if asU_active:
         valid_l = conf_l_w >= conf_thresh
@@ -242,7 +261,7 @@ def _step_ema_teacher(
         loss.backward()
         optimizer.step()
 
-    ema_ratio = min(1 - 1 / (iters + 1), 0.996)
+    ema_ratio = teacher_decay(iters)
     with torch.no_grad():
         torch._foreach_mul_(ema_params, ema_ratio)
         torch._foreach_add_(ema_params, model_params, alpha=1 - ema_ratio)
@@ -407,6 +426,12 @@ def _step_cps(
 
 def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_fn=None, extra_summary_fn=None):
     paradigm = args.paradigm
+    reference = args.protocol == 'reference'
+    if reference and (paradigm != 'ema_teacher' or ema_step_fn is not None):
+        raise ValueError('reference requires the unmodified FixMatch EMA teacher')
+    if reference:
+        args.amp = args.gpu_aug = False
+    record = protocol_record(args, cfg)
     if paradigm not in PARADIGMS:
         raise ValueError(f'Unsupported paradigm={paradigm!r}; expected one of {PARADIGMS}')
 
@@ -446,18 +471,19 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
 
     # Re-sync RNG across all paradigms before constructing datasets/samplers so
     # every paradigm receives identical batch order and crops.
-    seed_everything(args.seed)
+    if not reference:
+        seed_everything(args.seed)
 
-    optimizer = _make_adamw(model.parameters(), lr=cfg['lr'], weight_decay=0.001)
+    optimizer = (reference_optimizer if reference else _make_adamw)(model.parameters(), lr=cfg['lr'])
     conf_thresh = 0.0 if paradigm == 'cps' else float(cfg['conf_thresh'])
 
     logger.info(
         'Runtime optimizations: paradigm=%s, amp=%s (dtype=%s, scaler=%s), '
-        'gpu_aug=%s, pseudo_eval=%s, conf_thresh=%.4f, merged_student_fwd=True',
+        'gpu_aug=%s, pseudo_eval=%s, conf_thresh=%.4f, merged_student_fwd=%s',
         paradigm, amp_enabled, amp_dtype, use_scaler,
         bool(args.gpu_aug) and paradigm != 'cps',
         bool(args.pseudo_eval),
-        conf_thresh,
+        conf_thresh, not reference,
     )
 
     criterion_l = nn.CrossEntropyLoss(ignore_index=255).to(device)
@@ -472,8 +498,8 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
         'train_u',
         args,
         cfg['crop_size'],
-        return_cutmix_box=False,
-        vectorized_augmentations=True,
+        return_cutmix_box=reference,  # 旧版虽不用 CutMix，但生成框会推进随机流。
+        vectorized_augmentations=not reference,
         gpu_augmentations=use_dict_unlabeled,
     )
     trainset_l = SemiOrgan('train_l', args, cfg['crop_size'])
@@ -528,6 +554,9 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
     latest_ckpt_path = os.path.join(cp_path, 'latest.pth')
     if os.path.exists(latest_ckpt_path):
         checkpoint = torch.load(latest_ckpt_path, weights_only=False)
+        saved = checkpoint.get('training_protocol')
+        if (saved is not None and saved != record) or (saved is None and reference):
+            raise ValueError('Training protocol mismatch or unverified legacy checkpoint. Use a new --exp.')
         model.load_state_dict(checkpoint['model'])
         if paradigm == 'ema_teacher' and 'model_ema' in checkpoint:
             model_ema.load_state_dict(checkpoint['model_ema'])
@@ -617,6 +646,7 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
                     amp_enabled, amp_dtype,
                     model_params, ema_params, model_buffers, ema_buffers,
                     iters,
+                    **({'reference': True} if reference else {}),
                 )
             elif paradigm == 'no_ts':
                 losses = _step_no_ts(
@@ -635,7 +665,7 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
                 )
 
             iter_num += 1
-            lr = cfg['lr'] * (1 - iters / total_iters) ** 0.9
+            lr = next_lr(cfg['lr'], iters, total_iters)
             optimizer.param_groups[0]['lr'] = lr
             if optimizer_2 is not None:
                 optimizer_2.param_groups[0]['lr'] = lr
@@ -773,6 +803,7 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
 
         checkpoint = {
             'paradigm': paradigm,
+            'training_protocol': record,
             'model': model.state_dict(),
             'conf_thresh': conf_thresh,
             'loss_u_weight': float(args.loss_u_weight),
@@ -822,6 +853,7 @@ def train_main(args, cfg, save_path, cp_path, method_name='FixMatch', ema_step_f
         summary = {
             'method': method_name,
             'paradigm': paradigm,
+            'training_protocol': record,
             'dataset': args.dataset,
             'cfg_dataset': cfg['dataset'],
             'seed': args.seed,
@@ -863,7 +895,7 @@ def run_cli(method_file, default_paradigm='ema_teacher', extra_args_fn=None, mak
     project_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(method_file)), '..'))
     method_name = os.path.splitext(os.path.basename(method_file))[0]
 
-    data_parser = argparse.ArgumentParser(description='datasets')
+    data_parser = dataset_parser()
     data_parser.add_argument('--cli_dataset', type=str)
     known_args, remaining_args = data_parser.parse_known_args()
     dataset_name = known_args.cli_dataset
@@ -876,17 +908,11 @@ def run_cli(method_file, default_paradigm='ema_teacher', extra_args_fn=None, mak
     if not args.exp and default_exp_fn is not None:
         args.exp = default_exp_fn(args, method_name)
 
-    if not _parse_bool_flag(args.deterministic):
-        cudnn.benchmark = True
-        cudnn.deterministic = False
-    else:
-        cudnn.benchmark = False
-        cudnn.deterministic = True
-
-    seed_everything(args.seed)
+    args.deterministic = configure_determinism(args.deterministic)
     if not os.environ.get('CUDA_VISIBLE_DEVICES') and args.device and str(args.device).startswith('cuda:'):
         os.environ['CUDA_VISIBLE_DEVICES'] = str(args.device).split(':')[-1]
 
+    seed_everything(args.seed)
     with open(args.config, 'r') as f:
         cfg = yaml.load(f, Loader=yaml.Loader)
 

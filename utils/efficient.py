@@ -234,7 +234,7 @@ class SemiOrgan(Dataset):
         args,
         size,
         return_cutmix_box=True,
-        vectorized_augmentations=True,
+        vectorized_augmentations=False,
         gpu_augmentations=False,
     ):
         super().__init__()

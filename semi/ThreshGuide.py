@@ -3,7 +3,6 @@ import yaml, time, shutil, os, random, logging, pprint, torch, sys, argparse, gc
 os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
 import numpy as np
 from copy import deepcopy
-from torch.optim import AdamW
 import torch.backends.cudnn as cudnn
 from torch import nn
 from torch.utils.data import DataLoader, ConcatDataset
@@ -11,6 +10,8 @@ from torch.utils.tensorboard import SummaryWriter
 
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.append(project_root)
+from utils.fixmatch_protocol import (DEFAULT_U_WEIGHT, next_lr, teacher_decay,
+                                     configure_determinism, reference_optimizer)
 from utils.research_cli import dataset_parser, research_checkpoint_root
 from utils.defaults import (
     DEFAULT_DETERMINISTIC,
@@ -72,7 +73,7 @@ def get_parser(datasetname):
         default=0.9,
         help='EMA momentum for class-wise confidence thresholds.',
     )
-    parser.add_argument('--loss_u_weight', type=float, default=0.1,
+    parser.add_argument('--loss_u_weight', type=float, default=DEFAULT_U_WEIGHT,
                         help='Weight of the unlabeled loss.')
 
     return parser
@@ -135,9 +136,7 @@ def main(args, cfg, save_path, cp_path):
     for param in model_ema.parameters():
         param.requires_grad = False
 
-    optimizer = AdamW(
-        params=model.parameters(),
-        lr=cfg['lr'], betas=(0.9, 0.999), weight_decay=0.001)
+    optimizer = reference_optimizer(model.parameters(), cfg['lr'])
 
     criterion_l = nn.CrossEntropyLoss(ignore_index=255).cuda()
     criterion_u = nn.CrossEntropyLoss(reduction='none').cuda()
@@ -341,10 +340,10 @@ def main(args, cfg, save_path, cp_path):
             loss.backward()
             optimizer.step()
 
-            lr = cfg['lr'] * (1 - iters / total_iters) ** 0.9
+            lr = next_lr(cfg['lr'], iters, total_iters)
 
             optimizer.param_groups[0]["lr"] = lr
-            ema_ratio = min(1 - 1 / (iters + 1), 0.996)
+            ema_ratio = teacher_decay(iters)
 
             with torch.no_grad():
                 torch._foreach_mul_(ema_params, ema_ratio)
@@ -588,12 +587,7 @@ if __name__ == '__main__':
     parser = get_parser(dataset_name)
     args = parser.parse_args(remaining_args)
 
-    if not args.deterministic:
-        cudnn.benchmark = True
-        cudnn.deterministic = False
-    else:
-        cudnn.benchmark = False
-        cudnn.deterministic = True
+    args.deterministic = configure_determinism(args.deterministic)
     SEED=args.seed
     random.seed(SEED)
     np.random.seed(SEED)

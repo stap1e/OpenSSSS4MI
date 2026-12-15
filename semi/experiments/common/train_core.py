@@ -52,10 +52,11 @@ import numpy as np
 import torch
 import yaml
 from torch import nn
-from torch.optim import AdamW
 from torch.utils.data import DataLoader, ConcatDataset
 from torch.utils.tensorboard import SummaryWriter
 
+from utils.fixmatch_protocol import (DEFAULT_U_WEIGHT, next_lr, teacher_decay,
+                                     configure_determinism, reference_optimizer)
 from utils.research_cli import dataset_parser
 from . import tmv2
 from .logging_io import RunArtifacts, VALIDATION_COLUMNS
@@ -395,8 +396,7 @@ def run_training(args, cfg, save_path, cp_path, harness, logger=None,
     for param in model_ema.parameters():
         param.requires_grad = False
 
-    optimizer = AdamW(params=model.parameters(), lr=cfg['lr'],
-                      betas=(0.9, 0.999), weight_decay=0.001)
+    optimizer = reference_optimizer(model.parameters(), cfg['lr'])
     criterion_u = nn.CrossEntropyLoss(reduction='none').cuda()
 
     u_knobs = _u_data_knobs(args)
@@ -788,12 +788,12 @@ def run_training(args, cfg, save_path, cp_path, harness, logger=None,
                 if artifacts is not None:
                     artifacts.extra_csv('u_diagnostics', u_diag.columns).row(**u_row)
 
-            lr = cfg['lr'] * (1 - iters / total_iters) ** 0.9
+            lr = next_lr(cfg['lr'], iters, total_iters)
             lr_new = harness.lr_override(iters, lr, u_ctx)     # None keeps the native poly LR
             if lr_new is not None:
                 lr = float(lr_new)
             optimizer.param_groups[0]['lr'] = lr
-            model_ema_ratio = min(1 - 1 / (iters + 1), 0.996)
+            model_ema_ratio = teacher_decay(iters)
             with torch.no_grad():
                 for param, param_ema in zip(model.parameters(), model_ema.parameters()):
                     param_ema.copy_(param_ema * model_ema_ratio
@@ -1095,18 +1095,14 @@ def research_main(entry_file, harness_factory, extra_arg_fn=None):
         print(f'Error: {known.cli_dataset} not found in configs.')
         sys.exit(1)
     parser = tmv2.get_parser(known.cli_dataset)
+    parser.set_defaults(loss_u_weight=DEFAULT_U_WEIGHT)
     parser = add_research_args(parser)
     if extra_arg_fn is not None:
         parser = extra_arg_fn(parser)
     args = parser.parse_args(remaining)
 
     import torch.backends.cudnn as cudnn
-    if not args.deterministic:
-        cudnn.benchmark = True
-        cudnn.deterministic = False
-    else:
-        cudnn.benchmark = False
-        cudnn.deterministic = True
+    args.deterministic = configure_determinism(args.deterministic)
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)

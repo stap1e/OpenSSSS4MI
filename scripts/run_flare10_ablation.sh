@@ -222,7 +222,7 @@ if (( DRY_RUN == 1 )); then
         summary_file="${SUMMARY_DIR}/${exp_name}.json"
         numa_prefix="$(build_numa_prefix "${gpu}")"
         cmd=( "${PYTHON_BIN}" "${PROJECT_ROOT}/semi/${m}.py"
-              --cli_dataset "${DATASET}"
+              --cli_dataset "${DATASET}" --protocol fast
               --seed "${SEED}"
               --exp "${exp_name}"
               --device "cuda:${gpu}"
@@ -276,7 +276,7 @@ launch_task_on_slot() {
     numa_prefix="$(build_numa_prefix "${gpu}")"
 
     local cmd=( "${PYTHON_BIN}" "${PROJECT_ROOT}/semi/${method}.py"
-                --cli_dataset "${DATASET}"
+                --cli_dataset "${DATASET}" --protocol fast
                 --seed "${SEED}"
                 --exp "${exp_name}"
                 --device "cuda:${gpu}"

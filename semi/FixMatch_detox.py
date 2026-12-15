@@ -46,6 +46,8 @@ if project_root not in sys.path:
 
 from models.model import kaiming_normal_init_weight, unet_3D_wtcls  # noqa: E402
 from semi.experiments.common import voxel_detox as VD  # noqa: E402
+from utils.fixmatch_protocol import (DEFAULT_U_WEIGHT, next_lr, teacher_decay,
+                                     configure_determinism, reference_optimizer)
 from utils.classes import CLASSES  # noqa: E402
 from utils.compute import write_run_stamp  # noqa: E402
 from utils.datasets import DATASET_CONFIGS  # noqa: E402
@@ -100,7 +102,7 @@ def get_parser(datasetname):
     parser.add_argument('--checkpoint_path', type=str, default=research_checkpoint_root())
     parser.add_argument('--deterministic', type=int, default=int(bool(DEFAULT_DETERMINISTIC)))
     parser.add_argument('--compute_hd95', action=argparse.BooleanOptionalAction, default=True)
-    parser.add_argument('--loss_u_weight', type=float, default=1.0,
+    parser.add_argument('--loss_u_weight', type=float, default=DEFAULT_U_WEIGHT,
                         help='Unlabeled FixMatch loss weight lambda_u (default: 1.0).')
     parser.add_argument('--patch_log_every', type=int, default=25,
                         help='Save one row per example every N steps. Set 0 to disable.')
@@ -248,8 +250,7 @@ def main(args, cfg, save_path, cp_path):
     for param in model_ema.parameters():
         param.requires_grad = False
 
-    optimizer = AdamW(params=model.parameters(), lr=cfg['lr'],
-                      betas=(0.9, 0.999), weight_decay=0.001)
+    optimizer = reference_optimizer(model.parameters(), cfg['lr'])
     criterion_l = nn.CrossEntropyLoss(ignore_index=255).cuda()
     criterion_u = nn.CrossEntropyLoss(reduction='none').cuda()
     diceloss = DiceLoss(cfg['nclass']).cuda()
@@ -439,9 +440,9 @@ def main(args, cfg, save_path, cp_path):
             loss.backward()
             optimizer.step()
 
-            lr = cfg['lr'] * (1.0 - iters / total_iters) ** 0.9
+            lr = next_lr(cfg['lr'], iters, total_iters)
             optimizer.param_groups[0]['lr'] = lr
-            ema_ratio = min(1.0 - 1.0 / (iters + 1), 0.996)
+            ema_ratio = teacher_decay(iters)
 
             with torch.no_grad():
                 torch._foreach_mul_(ema_params, ema_ratio)
@@ -630,12 +631,7 @@ if __name__ == '__main__':
     args = parser.parse_args(remaining_args)
 
     os.environ['CUDA_VISIBLE_DEVICES'] = os.environ.get('FM_ASSIGNED_UUID') or args.device.split(':')[-1]
-    if not args.deterministic:
-        cudnn.benchmark = True
-        cudnn.deterministic = False
-    else:
-        cudnn.benchmark = False
-        cudnn.deterministic = True
+    args.deterministic = configure_determinism(args.deterministic)
 
     SEED = int(args.seed)
     random.seed(SEED)
