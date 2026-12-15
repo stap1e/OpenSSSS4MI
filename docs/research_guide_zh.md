@@ -105,6 +105,8 @@ L1 与 L2 比较共享网络的循环次数，L2 与 L5 比较共享和非共享
 
 ## SCD-Head
 
+默认模型 `unet_3D_wtcls` 的分类头是单个带偏置的 `1×1×1 Conv3d`。省略 `--head` 时，SCD 入口使用 `linear`（A0）。指定 A1 才构建 `unet_3D_wtcls_wn`，指定 A2 或 A3 才构建 `unet_3D_wtcls_scd`。单独设置 `--scd_scale_init` 不会切换模型。五组早期入选率和监督损失见[尺度初值短探针](SCD_HEAD_STAGE1_EXPERIMENTS.md#31-尺度初值短探针)。
+
 [训练入口](../semi/FixMatchSCD.py) 只替换分类头（`models/model.py` 中的 `WeightNormHead` 和 `SCDHead`）。数据顺序、增强、AMP、AdamW、多项式学习率、EMA 和验证都与 `semi/FixMatch.py` 共用 [训练循环](../utils/semi_runner.py)。对照设计、特征梯度分析和判读规则见[第一阶段实验](SCD_HEAD_STAGE1_EXPERIMENTS.md)。
 
 | ID | `--head` | 体素 i、类别 c 的 logit | 尺度 s |
@@ -140,6 +142,8 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_scd_hea
 
 ## MoE-Head
 
+省略 `--head` 时，MoE 入口使用 `single`（H0），保留原始模型和单卷积头。显式指定 `avg`、`concat`、`split` 或 `adaptive` 才构建 `unet_3D_wtcls_moe`。两个消融脚本会按实验臂明确传入 `--head`。
+
 [训练入口](../semi/FixMatchMoE.py) 只替换分类头（`models/moe_head.py` 的 `MoEHead`），数据顺序、增强、AMP、AdamW、多项式学习率、EMA 和验证仍由 [共享训练循环](../utils/semi_runner.py) 管理；[启动脚本](../scripts/run_moe_head_ablation.sh) 按 arm × seed 配对运行。问题、假设、判读规则与预注册判据见 [MoE 实验设计](MOE_HEAD_EXPERIMENT_DESIGN.md)；环境、已执行的检查/冒烟/探针数字与默认值决策见 [实验记录](MOE_HEAD_EXPERIMENT_RECORD.md)。它与 SCD-Head 是两条独立研究线，共用数据划分与训练循环，但各有入口、实验名和运行目录。
 
 | `--head` | 融合 | 初始函数（`variance`，全通道） |
@@ -150,7 +154,7 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_scd_hea
 | `split` | 16 通道分 4 组、各组分类后求和 | H3：`Σ z_k`（强制 `grouped`，每块 4 通道） |
 | `adaptive` | 逐体素门控 `α = softmax((U f + c)/τ)` 加权 | H4：主臂，`(1/√K) Σ z_k`，`α ≡ 1/K` |
 
-`--head` 也接受别名（`linear→single`、`average→avg`、`concatenate→concat`、`split4→split`、`moe→adaptive`）。`--num_heads` 默认 4；`--expert_prior grouped` 让每个专家只读 4 个通道；`--head_scale unit` 去掉方差保持系数（`H4_UNIT`）；门控还有 `--gate_scope`、`--gate_hidden`、`--gate_temp`、`--gate_init_std`、`--gate_norm`。
+`--head` 默认 `single`（与 `semi/FixMatch.py` 基线一致）；启动脚本始终显式传入 `--head`。`--head` 也接受别名（`linear→single`、`average→avg`、`concatenate→concat`、`split4→split`、`moe→adaptive`）。`--num_heads` 默认 4；`--expert_prior grouped` 让每个专家只读 4 个通道；`--head_scale unit` 去掉方差保持系数（`H4_UNIT`）；门控还有 `--gate_scope`、`--gate_hidden`、`--gate_temp`、`--gate_init_std`、`--gate_norm`。
 
 ```bash
 # 只打印计划（不训练）；默认 H0 到 H4、seed 2026、自动选择空闲 GPU
