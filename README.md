@@ -6,6 +6,41 @@ OpenSSSS4MI is a lightweight, high-throughput PyTorch framework for 3D semi-supe
 
 ---
 
+## 六个研究方向与快速验证
+
+所有示例从仓库根目录执行。首次使用请查看[本地配置](#local-configuration)。仓库仅发布示例 YAML，正式实验参数保存在 Git 忽略的同名本地文件中。
+
+从这里进入 [中文实验手册](docs/research_guide_zh.md)。先选研究问题，再选择训练入口。下表按使用场景排列，各行可以独立使用。原有 [FixMatch 快速开始](#quick-start) 和 CPS、GradPath 训练入口保持不变。
+
+| 研究问题 | 入口 | 核心实现 |
+|---|---|---|
+| U-Gain · 无标签收益来自剂量、语义还是更新方向？ | [单因素训练](semi/experiments/train_u_gain.py) · [机制干预](semi/experiments/train_u_mech.py) | [无监督项](semi/experiments/common/u_term.py) · [梯度与目标干预](semi/experiments/common/umech_v2.py) |
+| SGDyna · 同一个模型状态下，哪种梯度更新有用？ | [离线诊断](semi/experiments/sgdyna_diagnostics.py) · [训练干预](semi/experiments/sgdyna_harness.py) | [反事实 AdamW](semi/experiments/sgdyna/optimizer_counterfactual.py) · [实验表](semi/experiments/sgdyna/registry.py) |
+| Foreground Erosion · 哪些前景体素被遗忘，哪些区域在扩张？ | [病例与时序分析](invest/probe_train_h5.py) · [压力测试](invest/stress_test_anti_erosion.py) | [迁移矩阵与锚点历史](invest/train_h5_metrics.py) |
+| ThreshGuide · 如何按器官校准伪标签阈值？ | [训练](semi/ThreshGuide.py) · [消融](semi/ThreshGuide_ablation.py) | [共享 Dice 阈值搜索](semi/thresholds.py) |
+| Voxel Detox · 哪些体素的梯度值得抑制？ | [训练](semi/FixMatch_detox.py) · [离线评估](semi/experiments/eval_fixmatch_detox_offline.py) | [门控、分歧与梯度裁剪](semi/experiments/common/voxel_detox.py) |
+| LoopUNet · 循环深度和独立参数各贡献多少？ | [训练](methods/LoopUNet.py) · [逐轮评估](scripts/eval_recurrent_unet_steps.py) | [循环网络](models/recurrent_unet_3d.py) · [容量对照](models/unet_3d_capacity.py) |
+
+### 第一次使用
+
+在仓库根目录操作。先按 [Installation](#installation) 安装基础依赖，再安装研究分析与测试依赖。以下命令不会启动正式训练。
+
+```bash
+python -m pip install -r requirements-research.txt
+export OPENSSSS_CKPT="./checkpoints"
+export PYTHONPATH="."
+CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests semi/experiments/tests
+python semi/ThreshGuide.py --cli_dataset FLARE10 --help
+bash semi/scripts/run_umech_v2.sh --list
+bash scripts/run_loop_unet.sh --arms L1,L2 --device cuda:0 --cli_dataset FLARE10
+```
+
+新研究入口默认写入 `checkpoints/`，可用环境变量 `OPENSSSS_CKPT` 或训练参数 `--checkpoint_path` 指定其他位置。分析结果通常位于 `results/` 或由 `--out` 指定。基线的默认输出也是 `./checkpoints`，做配对实验时请显式给双方传入相同的根目录和不同的 `--exp`。批量脚本沿用部分原实验的 GPU 编号、NUMA 拓扑及数据目录，换机器前请先看[迁移说明](docs/research_guide_zh.md#迁移边界与复现建议)。
+
+本仓库提供算法、诊断、对照和测试。数据、模型权重、历史运行状态和患者级结果需单独准备。历史实验假设不能当作这里已经复现的性能结论。
+
+---
+
 ## Research Roadmap
 
 Our research follows a progressive, evidence-driven 4-stage pipeline — starting from a strong baseline, dissecting gradient dynamics, exploring orthogonal masking mechanisms, and synthesizing a principled SSL algorithm without blind module stacking:
@@ -68,9 +103,9 @@ flowchart TD
 ```text
 OpenSSSS4MI/
 ├── configs/
-│   ├── amos/           # amos80.yaml, amos120.yaml, amos240.yaml
-│   ├── flare/          # flare5.yaml, flare10.yaml, flare20.yaml, flare40.yaml, flare60.yaml
-│   └── synapse/        # syp1.yaml, syp2.yaml, syp4.yaml
+│   ├── amos/           # amos80.example.yaml and other presets
+│   ├── flare/          # flare10.example.yaml and other presets
+│   └── synapse/        # syp1.example.yaml and other presets
 ├── models/
 │   └── model.py        # 3D U-Net & semi-supervised segmentation architectures
 ├── scripts/
@@ -129,17 +164,24 @@ Each dataset directory (`--base_dir`) uses pre-processed `.h5` 3D volumes and sp
 
 ### Built-in Dataset Presets
 
-All presets are registered in [utils/datasets.py](utils/datasets.py) and paired with YAML configs under `configs/`:
+Run commands from the repository root. Put each dataset under the relative directory below, or pass a different directory with `--base_dir`.
 
-| `--cli_dataset` | Classes (`nclass`) | Labeled | Unlabeled (`--num`) | `crop_size` | `val_patch_size` | Epochs | Batch Size (L+U) | Config |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `AMOS80` / `AMOS120` / `AMOS240` | 16 (15 organs) | 80 / 120 / 240 | 1200 | `64×128×128` | `64×160×160` | 150 | 4 + 4 | `configs/amos/amos{80,120,240}.yaml` |
-| `FLARE5` / `FLARE10` / `FLARE20` / `FLARE40` / `FLARE60` | 14 (13 organs) | 5 / 10 / 20 / 40 / 60 | 2000 | `64×128×128` | `64×128×128` | 75 | 4 + 4 | `configs/flare/flare{5,10,20,40,60}.yaml` |
-| `SYP1` / `SYP2` / `SYP4` | 14 (13 organs) | 1 / 2 / 4 | 14 | `64×128×128` | `64×128×128` | 3000 | 1+1 / 2+2 / 4+4 | `configs/synapse/syp{1,2,4}.yaml` |
+| Dataset | Preset keys | Data directory | Example |
+|---|---|---|---|
+| AMOS | AMOS80, AMOS120, AMOS240 | `./data/AMOS` | [amos80.example.yaml](configs/amos/amos80.example.yaml) |
+| FLARE22 | FLARE5, FLARE10, FLARE20, FLARE40, FLARE60 | `./data/FLARE22-320` | [flare10.example.yaml](configs/flare/flare10.example.yaml) |
+| Synapse | SYP1, SYP2, SYP4 | `./data/Synapse` | [syp1.example.yaml](configs/synapse/syp1.example.yaml) |
 
-> Default `base_dir` and `checkpoint_path` paths in [utils/datasets.py](utils/datasets.py) and [utils/defaults.py](utils/defaults.py) point to a local server path (`/data/lhy_data/...`). Override them via `--base_dir` and `--checkpoint_path` (or update the defaults for your machine).
+### Local configuration
 
----
+Only `*.example.yaml` templates are versioned under `configs/`. They use short smoke runs and placeholder voxel spacing. Before measuring performance, set the actual spacing, crop, validation patch, learning rate and training budget in a private copy. For example, to customize FLARE10 without overwriting an existing file, run
+
+```bash
+cp -n ./configs/flare/flare10.example.yaml ./configs/flare/flare10.yaml
+git check-ignore ./configs/flare/flare10.yaml
+```
+
+Resolution order is explicit `--config` (where supported), local preset, then the matching example. Edit the local file only. Keep preset names and split sizes consistent. Save a separate copy of any local configuration before updating a checkout that still tracks real YAML files.
 
 ## Quick Start
 
@@ -148,7 +190,7 @@ All presets are registered in [utils/datasets.py](utils/datasets.py) and paired 
 ```bash
 python semi/FixMatch.py \
     --cli_dataset FLARE20 \
-    --base_dir /path/to/FLARE22-320 \
+    --base_dir ./data/FLARE22-320 \
     --checkpoint_path ./checkpoints \
     --device cuda:0 \
     --seed 2026 \
@@ -174,7 +216,7 @@ bash scripts/run_flare10_ablation.sh --dry-run
 [scripts/FixMatch.sh](scripts/FixMatch.sh) also supports multi-seed / multi-dataset FixMatch sweeps:
 
 ```bash
-bash scripts/FixMatch.sh 0 /path/to/checkpoints
+bash scripts/FixMatch.sh 0 ./checkpoints
 ```
 
 ### Key CLI Arguments & Environment Variables
@@ -204,10 +246,10 @@ bash scripts/FixMatch.sh 0 /path/to/checkpoints
 ## Validation, Outputs & Resuming
 
 - **Validation Schedule**: Both student (`model`) and teacher (`model_ema`) are evaluated via chunked 3D sliding-window inference starting at 70% of total epochs (every epoch; Synapse starts at 85% every 2 epochs). Per-class and mean **Dice** are logged on every validation epoch; **HD95** is computed on the final 3 validation epochs.
-- **Outputs**: Each run saves artifacts under `<checkpoint_path>/FixMatch/Ep<E>bs<B>_<dataset>_seed<S>_label<L>/thresh<T>_<exp>/`:
+- **Outputs**: Each run saves artifacts under `./checkpoints/FixMatch/Ep<E>bs<B>_<dataset>_seed<S>_label<L>/thresh<T>_<exp>/`:
   - `latest.pth` — full resumable training state (`model`, `model_ema`, `optimizer`, `scaler`, epoch/best metrics)
   - `ep<E>_m<dice>_ema<ema_dice>.pth` — best model checkpoints
-  - `log/` — text training log and TensorBoard events (`tensorboard --logdir <checkpoint_path>`)
+  - `log/` — text training log and TensorBoard events (`tensorboard --logdir ./checkpoints`)
   - `code/` — automatic snapshot of `utils/`, `configs/`, `models/`, and `scripts/`
 - **Automatic Resume**: Re-running with the same experiment path automatically resumes from `latest.pth` if present.
 
