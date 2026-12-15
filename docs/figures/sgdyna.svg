@@ -1,69 +1,80 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 560" width="1240" height="560" role="img">
-  <title>SGDyna · 梯度分布与反事实更新</title>
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 580" width="1280" height="580" role="img" aria-label="SGDyna — Gradient statistics and counterfactual AdamW updates">
+  <title>SGDyna — Gradient statistics and counterfactual AdamW updates</title>
   <defs>
-    <marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
-      <path d="M0 0 L6 3 L0 6 Z" fill="#536C84" />
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#75869B" />
     </marker>
   </defs>
-  <rect x="1" y="1" width="1238" height="558" rx="12" fill="#FFFFFF" stroke="#DCE5EC" stroke-width="2" />
-  <text x="620.0" y="286.0" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif" />
-  <rect x="25" y="16" width="660" height="53" rx="12" fill="#152C47" stroke="#152C47" stroke-width="2" />
-  <text x="355.0" y="48.5" fill="#FFFFFF" style="text-anchor:middle;font:600 22px Arial,Microsoft YaHei,sans-serif">02   SGDyna   /   梯度分布与反事实更新</text>
-  <rect x="724" y="22" width="87" height="41" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
-  <text x="767.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">输入</text>
-  <rect x="824" y="22" width="87" height="41" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
-  <text x="867.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">学生</text>
-  <rect x="924" y="22" width="87" height="41" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
-  <text x="967.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">教师</text>
-  <rect x="1024" y="22" width="87" height="41" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="1067.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">机制</text>
-  <rect x="1124" y="22" width="87" height="41" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
-  <text x="1167.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">目标</text>
-  <rect x="26" y="98" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
-  <text x="162.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">共同起点</text>
-  <text x="162.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">学生、教师、AdamW</text>
-  <rect x="331" y="98" width="272" height="90" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
-  <text x="467.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">多批真实伪标签</text>
-  <text x="467.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">共享模型状态</text>
-  <rect x="636" y="98" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
-  <text x="772.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">逐批计算梯度</text>
-  <text x="772.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">保留均值与中心化残差</text>
-  <rect x="941" y="98" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="1077.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">构造候选</text>
-  <text x="1077.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">保持监督梯度固定</text>
-  <rect x="26" y="232" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
-  <text x="162.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">训练分支</text>
-  <text x="162.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">D0 至 D3 独立运行</text>
-  <rect x="331" y="232" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="467.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">选择一种统计量</text>
-  <text x="467.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">单批、均值或扰动均值</text>
-  <rect x="636" y="232" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
-  <text x="772.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">更新学生</text>
-  <text x="772.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">共用监督梯度与优化预算</text>
-  <rect x="941" y="232" width="272" height="90" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
-  <text x="1077.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">完整训练终点</text>
-  <text x="1077.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">对比 EMA Dice</text>
-  <rect x="26" y="366" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
-  <text x="162.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">离线分支</text>
-  <text x="162.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">固定验证批次</text>
-  <rect x="331" y="366" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="467.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">复制优化器状态</text>
-  <text x="467.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">候选之间互不继承</text>
-  <rect x="636" y="366" width="272" height="90" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
-  <text x="772.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">虚拟 AdamW 步</text>
-  <text x="772.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">测量真实参数位移</text>
-  <rect x="941" y="366" width="272" height="90" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
-  <text x="1077.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">单步效用</text>
-  <text x="1077.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">验证 CE 与预测变化</text>
-  <polyline points="298,143 327,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="603,143 632,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="908,143 937,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="298,277 327,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="603,277 632,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="908,277 937,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="298,411 327,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="603,411 632,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="908,411 937,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <rect x="26" y="484" width="1187" height="53" rx="12" fill="#F0F5FA" stroke="#DCE5EC" stroke-width="2" />
-  <text x="619.5" y="516.5" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif">训练比较长期效应   ·   离线比较同一状态下的局部效用   ·   单步收益不能直接外推到训练终点</text>
+  <rect x="1" y="1" width="1278" height="578" rx="18" fill="#FFFFFF" stroke="#D6E1EB" stroke-width="1.4" />
+  <rect x="16" y="16" width="1248" height="95" rx="14" fill="#142B47" stroke="none" stroke-width="1.4" />
+  <text x="40" y="42" fill="#9FC9F6" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" text-anchor="start">OPENSSSS4MI  /  RESEARCH ATLAS  /  04</text>
+  <text x="40" y="76" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="700" text-anchor="start">SGDyna</text>
+  <text x="40" y="98" fill="#D0E0F0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">Gradient statistics and counterfactual AdamW updates</text>
+  <rect x="16" y="126" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="151" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">CONSTRUCT</text>
+  <rect x="16" y="249" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="274" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">TRAIN</text>
+  <rect x="16" y="372" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="397" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">OFFLINE</text>
+  <path d="M318 195.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 195.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 195.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M318 318.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 318.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 318.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M318 441.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 441.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 441.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="34" y="162" width="282" height="66" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" />
+  <rect x="43" y="172" width="4" height="46" rx="2" fill="#64748B" stroke="none" stroke-width="1.4" />
+  <text x="57" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Same model state</text>
+  <text x="57" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Student · teacher · AdamW</text>
+  <rect x="343" y="162" width="282" height="66" rx="10" fill="#FFF3E5" stroke="#B85A10" stroke-width="1.4" />
+  <rect x="352" y="172" width="4" height="46" rx="2" fill="#B85A10" stroke="none" stroke-width="1.4" />
+  <text x="366" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Group of U batches</text>
+  <text x="366" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Matched pseudo-label pipeline</text>
+  <rect x="652" y="162" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="661" y="172" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="675" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Per-batch gradients</text>
+  <text x="675" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Mean + centered residuals</text>
+  <rect x="961" y="162" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="970" y="172" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="984" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Candidate gradients</text>
+  <text x="984" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">D0 / D1 / D2 / D3</text>
+  <rect x="34" y="285" width="282" height="66" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" />
+  <rect x="43" y="295" width="4" height="46" rx="2" fill="#64748B" stroke="none" stroke-width="1.4" />
+  <text x="57" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Independent runs</text>
+  <text x="57" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Matched supervised stream</text>
+  <rect x="343" y="285" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="352" y="295" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="366" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Select one candidate</text>
+  <text x="366" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Single / mean / noisy mean</text>
+  <rect x="652" y="285" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="661" y="295" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="675" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Optimizer update</text>
+  <text x="675" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Measure actual compute</text>
+  <rect x="961" y="285" width="282" height="66" rx="10" fill="#F3EDFF" stroke="#7453B8" stroke-width="1.4" />
+  <rect x="970" y="295" width="4" height="46" rx="2" fill="#7453B8" stroke="none" stroke-width="1.4" />
+  <text x="984" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Training endpoint</text>
+  <text x="984" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Final EMA Dice</text>
+  <rect x="34" y="408" width="282" height="66" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" />
+  <rect x="43" y="418" width="4" height="46" rx="2" fill="#64748B" stroke="none" stroke-width="1.4" />
+  <text x="57" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Same checkpoint</text>
+  <text x="57" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Fixed validation batch</text>
+  <rect x="343" y="408" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="352" y="418" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="366" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Copy AdamW state</text>
+  <text x="366" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Independent candidate states</text>
+  <rect x="652" y="408" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="661" y="418" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="675" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Virtual update</text>
+  <text x="675" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Actual parameter displacement</text>
+  <rect x="961" y="408" width="282" height="66" rx="10" fill="#F3EDFF" stroke="#7453B8" stroke-width="1.4" />
+  <rect x="970" y="418" width="4" height="46" rx="2" fill="#7453B8" stroke="none" stroke-width="1.4" />
+  <text x="984" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Local utility</text>
+  <text x="984" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Validation loss / prediction shift</text>
+  <rect x="16" y="500" width="1248" height="64" rx="12" fill="#EAF1F7" stroke="none" stroke-width="1.4" />
+  <text x="36" y="522" fill="#3A6485" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" text-anchor="start">READING NOTE</text>
+  <text x="36" y="546" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">D0 single · D1 mean · D2 isotropic noise · D3 structured low-rank noise. Local utility is not long-run performance.</text>
 </svg>

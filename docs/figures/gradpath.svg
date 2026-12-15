@@ -1,0 +1,80 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 580" width="1280" height="580" role="img" aria-label="FixMatch GradPath — Controlled gradient routing through feature network and classifier">
+  <title>FixMatch GradPath — Controlled gradient routing through feature network and classifier</title>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#75869B" />
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1278" height="578" rx="18" fill="#FFFFFF" stroke="#D6E1EB" stroke-width="1.4" />
+  <rect x="16" y="16" width="1248" height="95" rx="14" fill="#142B47" stroke="none" stroke-width="1.4" />
+  <text x="40" y="42" fill="#9FC9F6" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" text-anchor="start">OPENSSSS4MI  /  RESEARCH ATLAS  /  02</text>
+  <text x="40" y="76" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="700" text-anchor="start">FixMatch GradPath</text>
+  <text x="40" y="98" fill="#D0E0F0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">Controlled gradient routing through feature network and classifier</text>
+  <rect x="16" y="126" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="151" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">R0 · FULL</text>
+  <rect x="16" y="249" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="274" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">R1 · U-FEATURE</text>
+  <rect x="16" y="372" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="397" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">R2 · U-HEAD</text>
+  <path d="M318 195.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 195.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 195.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M318 318.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 318.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 318.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M318 441.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 441.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 441.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="34" y="162" width="282" height="66" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" />
+  <rect x="43" y="172" width="4" height="46" rx="2" fill="#64748B" stroke="none" stroke-width="1.4" />
+  <text x="57" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Same L / U inputs</text>
+  <text x="57" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Matched batch and teacher</text>
+  <rect x="343" y="162" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="352" y="172" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="366" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Encoder + decoder</text>
+  <text x="366" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">gL + gU</text>
+  <rect x="652" y="162" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="661" y="172" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="675" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Classifier head</text>
+  <text x="675" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">gL + gU</text>
+  <rect x="961" y="162" width="282" height="66" rx="10" fill="#F3EDFF" stroke="#7453B8" stroke-width="1.4" />
+  <rect x="970" y="172" width="4" height="46" rx="2" fill="#7453B8" stroke="none" stroke-width="1.4" />
+  <text x="984" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">R0 control</text>
+  <text x="984" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Both parameter groups receive U</text>
+  <rect x="34" y="285" width="282" height="66" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" />
+  <rect x="43" y="295" width="4" height="46" rx="2" fill="#64748B" stroke="none" stroke-width="1.4" />
+  <text x="57" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Same L / U inputs</text>
+  <text x="57" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Matched batch and teacher</text>
+  <rect x="343" y="285" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="352" y="295" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="366" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Encoder + decoder</text>
+  <text x="366" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">gL + gU</text>
+  <rect x="652" y="285" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="661" y="295" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="675" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Detached head weights</text>
+  <text x="675" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Head parameters: gL only</text>
+  <rect x="961" y="285" width="282" height="66" rx="10" fill="#F3EDFF" stroke="#7453B8" stroke-width="1.4" />
+  <rect x="970" y="295" width="4" height="46" rx="2" fill="#7453B8" stroke="none" stroke-width="1.4" />
+  <text x="984" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">R1 intervention</text>
+  <text x="984" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">U updates features only</text>
+  <rect x="34" y="408" width="282" height="66" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" />
+  <rect x="43" y="418" width="4" height="46" rx="2" fill="#64748B" stroke="none" stroke-width="1.4" />
+  <text x="57" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Same L / U inputs</text>
+  <text x="57" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Matched batch and teacher</text>
+  <rect x="343" y="408" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="352" y="418" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="366" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Detached U features</text>
+  <text x="366" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Feature parameters: gL only</text>
+  <rect x="652" y="408" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="661" y="418" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="675" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Classifier head</text>
+  <text x="675" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">gL + gU</text>
+  <rect x="961" y="408" width="282" height="66" rx="10" fill="#F3EDFF" stroke="#7453B8" stroke-width="1.4" />
+  <rect x="970" y="418" width="4" height="46" rx="2" fill="#7453B8" stroke="none" stroke-width="1.4" />
+  <text x="984" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">R2 intervention</text>
+  <text x="984" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">U updates classifier only</text>
+  <rect x="16" y="500" width="1248" height="64" rx="12" fill="#EAF1F7" stroke="none" stroke-width="1.4" />
+  <text x="36" y="522" fill="#3A6485" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" text-anchor="start">READING NOTE</text>
+  <text x="36" y="546" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">Rows are independent runs. Detach affects the U branch only; L still trains both groups. Use matched fast-protocol R0.</text>
+</svg>

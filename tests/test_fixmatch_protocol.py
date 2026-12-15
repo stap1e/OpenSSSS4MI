@@ -52,7 +52,10 @@ def test_reference_loss_mask_and_ema():
 def test_editable_diagrams():
     base = Path("docs/figures")
     pages = ET.parse(base / "research.drawio").findall("diagram")
-    assert len(pages) == 7
+    assert [page.get("id") for page in pages] == [
+        "overview", "fixmatch", "gradpath", "u-gain", "sgdyna", "erosion",
+        "threshguide", "detox", "loopunet", "workflow",
+    ]
     for page in pages:
         svg = base / (page.get("id") + ".svg")
         assert ET.parse(svg).getroot().tag.endswith("svg")

@@ -1,71 +1,81 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 560" width="1240" height="560" role="img">
-  <title>Foreground Erosion · 前景漂移的时序诊断</title>
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 580" width="1280" height="580" role="img" aria-label="Foreground Erosion — Longitudinal diagnosis of foreground and background drift">
+  <title>Foreground Erosion — Longitudinal diagnosis of foreground and background drift</title>
   <defs>
-    <marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
-      <path d="M0 0 L6 3 L0 6 Z" fill="#536C84" />
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#75869B" />
     </marker>
   </defs>
-  <rect x="1" y="1" width="1238" height="558" rx="12" fill="#FFFFFF" stroke="#DCE5EC" stroke-width="2" />
-  <text x="620.0" y="286.0" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif" />
-  <rect x="25" y="16" width="660" height="53" rx="12" fill="#152C47" stroke="#152C47" stroke-width="2" />
-  <text x="355.0" y="48.5" fill="#FFFFFF" style="text-anchor:middle;font:600 22px Arial,Microsoft YaHei,sans-serif">03   Foreground Erosion   /   前景漂移的时序诊断</text>
-  <rect x="724" y="22" width="87" height="41" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
-  <text x="767.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">输入</text>
-  <rect x="824" y="22" width="87" height="41" rx="12" fill="#D6E8F7" stroke="#1A73E8" stroke-width="2" />
-  <text x="867.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">学生</text>
-  <rect x="924" y="22" width="87" height="41" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
-  <text x="967.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">教师</text>
-  <rect x="1024" y="22" width="87" height="41" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="1067.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">机制</text>
-  <rect x="1124" y="22" width="87" height="41" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
-  <text x="1167.5" y="48.5" fill="#152C47" style="text-anchor:middle;font:600 16px Arial,Microsoft YaHei,sans-serif">目标</text>
-  <rect x="26" y="98" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
-  <text x="162.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">同一病例</text>
-  <text x="162.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">固定空间坐标与分支</text>
-  <rect x="331" y="98" width="272" height="90" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
-  <text x="467.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">较早检查点</text>
-  <text x="467.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">类别与置信度</text>
-  <rect x="636" y="98" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="772.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">编码旧状态</text>
-  <text x="772.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">前景或背景 × 高低置信</text>
-  <rect x="941" y="98" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="1077.0" y="134.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">迁移矩阵的行</text>
-  <text x="1077.0" y="163.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">旧状态</text>
-  <rect x="26" y="232" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
-  <text x="162.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">同一预处理</text>
-  <text x="162.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">按 epoch 递增</text>
-  <rect x="331" y="232" width="272" height="90" rx="12" fill="#FDE8D0" stroke="#E8710A" stroke-width="2" />
-  <text x="467.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">较晚检查点</text>
-  <text x="467.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">类别与置信度</text>
-  <rect x="636" y="232" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="772.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">编码新状态</text>
-  <text x="772.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">使用同一阈值 τ</text>
-  <rect x="941" y="232" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="1077.0" y="268.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">四乘四迁移矩阵</text>
-  <text x="1077.0" y="297.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">列为新状态</text>
-  <rect x="26" y="366" width="272" height="90" rx="12" fill="#E5E5E5" stroke="#9099A2" stroke-width="2" />
-  <text x="162.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">条件分析</text>
-  <text x="162.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">检查是否有真实标签</text>
-  <rect x="331" y="366" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="467.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">全部病例</text>
-  <text x="467.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">记录双向转移与体积比</text>
-  <rect x="636" y="366" width="272" height="90" rx="12" fill="#D5F5E3" stroke="#27AE60" stroke-width="2" />
-  <text x="772.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">有真值时额外检查</text>
-  <text x="772.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">核对纠错、遗忘与召回</text>
-  <rect x="941" y="366" width="272" height="90" rx="12" fill="#FFCCCC" stroke="#CC0000" stroke-width="2" />
-  <text x="1077.0" y="402.5" fill="#152C47" style="text-anchor:middle;font:600 19px Arial,Microsoft YaHei,sans-serif">诊断结果</text>
-  <text x="1077.0" y="431.5" fill="#152C47" style="text-anchor:middle;font:400 17px Arial,Microsoft YaHei,sans-serif">按器官和时间汇总</text>
-  <polyline points="298,143 327,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="603,143 632,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="908,143 937,143" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="298,277 327,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="603,277 632,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="908,277 937,277" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="298,411 327,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="603,411 632,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="908,411 937,411" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="1077,188 1077,228" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <polyline points="1077,322 1077,362" fill="none" stroke="#536C84" style="stroke-width:2;marker-end:url(#arr)" />
-  <rect x="26" y="484" width="1187" height="53" rx="12" fill="#F0F5FA" stroke="#DCE5EC" stroke-width="2" />
-  <text x="619.5" y="516.5" fill="#152C47" style="text-anchor:middle;font:600 18px Arial,Microsoft YaHei,sans-serif">重点对照高置信前景 → 背景和反向迁移   ·   无真值只能观测变化   ·   离线分析不更新模型</text>
+  <rect x="1" y="1" width="1278" height="578" rx="18" fill="#FFFFFF" stroke="#D6E1EB" stroke-width="1.4" />
+  <rect x="16" y="16" width="1248" height="95" rx="14" fill="#142B47" stroke="none" stroke-width="1.4" />
+  <text x="40" y="42" fill="#9FC9F6" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" text-anchor="start">OPENSSSS4MI  /  RESEARCH ATLAS  /  05</text>
+  <text x="40" y="76" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="700" text-anchor="start">Foreground Erosion</text>
+  <text x="40" y="98" fill="#D0E0F0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">Longitudinal diagnosis of foreground and background drift</text>
+  <rect x="16" y="126" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="151" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">EARLIER</text>
+  <rect x="16" y="249" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="274" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">LATER</text>
+  <rect x="16" y="372" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="397" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">ANALYZE</text>
+  <path d="M318 195.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 195.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 195.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M318 318.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 318.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 318.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M318 441.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 441.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 441.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M1102.0 230 V281" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="34" y="162" width="282" height="66" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" />
+  <rect x="43" y="172" width="4" height="46" rx="2" fill="#64748B" stroke="none" stroke-width="1.4" />
+  <text x="57" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Fixed case / coordinates</text>
+  <text x="57" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Same preprocessing</text>
+  <rect x="343" y="162" width="282" height="66" rx="10" fill="#FFF3E5" stroke="#B85A10" stroke-width="1.4" />
+  <rect x="352" y="172" width="4" height="46" rx="2" fill="#B85A10" stroke="none" stroke-width="1.4" />
+  <text x="366" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Earlier checkpoint</text>
+  <text x="366" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Prediction + confidence</text>
+  <rect x="652" y="162" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="661" y="172" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="675" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Encode four states</text>
+  <text x="675" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">FG/BG × high/low confidence</text>
+  <rect x="961" y="162" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="970" y="172" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="984" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Old state</text>
+  <text x="984" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Transition matrix row</text>
+  <rect x="34" y="285" width="282" height="66" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" />
+  <rect x="43" y="295" width="4" height="46" rx="2" fill="#64748B" stroke="none" stroke-width="1.4" />
+  <text x="57" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Same case / coordinates</text>
+  <text x="57" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Later epoch</text>
+  <rect x="343" y="285" width="282" height="66" rx="10" fill="#FFF3E5" stroke="#B85A10" stroke-width="1.4" />
+  <rect x="352" y="295" width="4" height="46" rx="2" fill="#B85A10" stroke="none" stroke-width="1.4" />
+  <text x="366" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Later checkpoint</text>
+  <text x="366" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Prediction + confidence</text>
+  <rect x="652" y="285" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="661" y="295" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="675" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Encode four states</text>
+  <text x="675" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Same confidence threshold</text>
+  <rect x="961" y="285" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="970" y="295" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="984" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">New state</text>
+  <text x="984" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Transition matrix column</text>
+  <rect x="34" y="408" width="282" height="66" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" />
+  <rect x="43" y="418" width="4" height="46" rx="2" fill="#64748B" stroke="none" stroke-width="1.4" />
+  <text x="57" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Aligned old + new states</text>
+  <text x="57" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Optional ground truth</text>
+  <rect x="343" y="408" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="352" y="418" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="366" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">4 × 4 transitions</text>
+  <text x="366" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">FG→BG and BG→FG</text>
+  <rect x="652" y="408" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="661" y="418" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="675" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">GT-aware diagnosis</text>
+  <text x="675" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Correction vs forgetting</text>
+  <rect x="961" y="408" width="282" height="66" rx="10" fill="#F3EDFF" stroke="#7453B8" stroke-width="1.4" />
+  <rect x="970" y="418" width="4" height="46" rx="2" fill="#7453B8" stroke="none" stroke-width="1.4" />
+  <text x="984" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Organ-wise report</text>
+  <text x="984" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Drift · volume · recall if GT</text>
+  <rect x="16" y="500" width="1248" height="64" rx="12" fill="#EAF1F7" stroke="none" stroke-width="1.4" />
+  <text x="36" y="522" fill="#3A6485" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" text-anchor="start">READING NOTE</text>
+  <text x="36" y="546" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">Without ground truth, report prediction drift rather than true forgetting. No model update during diagnosis.</text>
 </svg>

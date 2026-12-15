@@ -1,131 +1,143 @@
-"""Generate README SVGs and an editable diagrams.net page for each algorithm."""
+#!/usr/bin/env python3
+"""Render matching editable diagrams.net pages and self-contained README SVGs.
+Run from any directory: python scripts/render_research_diagrams.py
+No third-party dependencies. All coordinates and edges are explicit.
+"""
 from pathlib import Path
-import xml.etree.ElementTree as ET
+from xml.etree import ElementTree as ET
+from html import escape
 
-OUT = Path(__file__).resolve().parents[1] / "docs" / "figures"
-COLORS = dict(i=("#E5E5E5", "#9099A2"), s=("#D6E8F7", "#1A73E8"),
-              t=("#FDE8D0", "#E8710A"), a=("#D5F5E3", "#27AE60"),
-              l=("#FFCCCC", "#CC0000"))
-INK = "#152C47"
-# Each row is an independent lane. Vertical links express dependencies
-# between lanes, e.g. a teacher target feeding the student criterion.
+OUT = Path(__file__).resolve().parents[1] / 'docs' / 'figures'
+W, H = 1280, 580
+INK, MUTED = '#172B45', '#526780'
+PALETTE = {
+    'data': ('#F1F5F9','#64748B'), 'student': ('#E8F2FF','#2563EB'),
+    'teacher': ('#FFF3E5','#B85A10'), 'mechanism': ('#E7F7F3','#087F70'),
+    'metric': ('#F3EDFF','#7453B8'), 'neutral': ('#FFFFFF','#A4B3C5'),
+}
+# Rows: (lane label, [(role, title, subtitle), ...]). Edges are explicit (row,col).
+# Cross-lane connections are only shown for actual dependencies, not comparisons.
 PAGES = [
-("fixmatch", "FixMatch", "统一训练协议", [
-"i标注批次|图像 x 与标签 y;s学生前向|保留原始训练模式;s标注预测|多类别 logits;l监督损失|平均 CE 与 Dice",
-"i弱增强图像|无标注批次;tEMA 教师|关闭梯度与 Dropout;t伪标签与置信度|类别取最大概率位置;a筛选有效体素|置信度 ≥ τ 且有效",
-"i强增强图像|与弱增强空间对齐;s同一学生|独立第二次前向;s强增强预测|逐体素交叉熵输入;l无监督损失|除以全部有效体素数"
-], [(7,11)], "总损失 Ls + λ Lu   →   AdamW 更新学生   →   调整下一步学习率   →   更新 EMA 教师"),
-("u-gain", "U-Gain", "拆解无标签收益", [
-"i固定起点|权重、种子、样本顺序;s标注批次|CE 与 Dice;s监督梯度|作为分解参考方向;a配对对照|保持监督分量不变",
-"i无标签批次|同一弱强视图;t教师目标|类别、置信度、掩码;a语义干预|平移或结构化扰动;l加权无监督损失|记录实际改变率",
-"i梯度实验|另起独立分支;a分解无监督梯度|同向、冲突、正交;a选择与缩放|比较方向和范数;s合成学生更新|监督梯度加干预分量"
-], [(7,11)], "分开运行语义与梯度实验   ·   对齐样本预算   ·   比较真实更新范数、伪标签质量和最终 EMA Dice"),
-("sgdyna", "SGDyna", "梯度分布与反事实更新", [
-"i共同起点|学生、教师、AdamW;t多批真实伪标签|共享模型状态;s逐批计算梯度|保留均值与中心化残差;a构造候选|保持监督梯度固定",
-"i训练分支|D0 至 D3 独立运行;a选择一种统计量|单批、均值或扰动均值;s更新学生|共用监督梯度与优化预算;l完整训练终点|对比 EMA Dice",
-"i离线分支|固定验证批次;a复制优化器状态|候选之间互不继承;s虚拟 AdamW 步|测量真实参数位移;l单步效用|验证 CE 与预测变化"
-], [], "训练比较长期效应   ·   离线比较同一状态下的局部效用   ·   单步收益不能直接外推到训练终点"),
-("erosion", "Foreground Erosion", "前景漂移的时序诊断", [
-"i同一病例|固定空间坐标与分支;t较早检查点|类别与置信度;a编码旧状态|前景或背景 × 高低置信;a迁移矩阵的行|旧状态",
-"i同一预处理|按 epoch 递增;t较晚检查点|类别与置信度;a编码新状态|使用同一阈值 τ;a四乘四迁移矩阵|列为新状态",
-"i条件分析|检查是否有真实标签;a全部病例|记录双向转移与体积比;a有真值时额外检查|核对纠错、遗忘与召回;l诊断结果|按器官和时间汇总"
-], [(3,7),(7,11)], "重点对照高置信前景 → 背景和反向迁移   ·   无真值只能观测变化   ·   离线分析不更新模型"),
-("threshguide", "ThreshGuide", "按器官校准伪标签阈值", [
-"i标注图像与真值|每个器官单独统计;t教师预测|置信度降序排列;a前缀累计 TP|仅在同分组末尾评价;a最优候选阈值|最大化 2 TP / (k + GT)",
-"i历史阈值向量|每类保留独立状态;a检查各类候选|无效时保留旧值;a仅对有效类更新|动量平滑并限制上下界;a保存下一步阈值|按预测类别索引",
-"i无标注弱增强|不读取真值;t教师伪标签|类别与置信度;a本步体素选择|有效且达到历史阈值;l强视图交叉熵|与监督损失联合更新"
-], [(3,7)], "校准集上的最优 Dice 用于选择阈值   ·   独立验证集评估泛化   ·   同时追踪覆盖率与精度"),
-("detox", "Voxel Detox", "逐体素抑制有害更新", [
-"i弱增强与有效区|排除填充体素;t教师概率|类别与置信度;a置信门控|硬阈值或线性过渡;a局部候选区域|边界、前景邻域与远背景",
-"i可选参考视图|学生或平移教师;t概率分歧|计算 JS 散度;a分歧权重|固定或局部拟合 β;a组合体素权重|裁剪后调节远背景",
-"i无标注强增强|对齐弱视图坐标;s学生预测|逐体素 logits;s交叉熵图|保留空间位置;l加权无监督损失|分母为全部有效体素数"
-], [(3,7),(7,11)], "关闭所有干预可回到硬阈值基线   ·   依次比较门控、分歧、裁剪、远背景   ·   同步记录有效权重总量"),
-("loopunet", "LoopUNet", "共享参数的完整网络循环", [
-"i输入 CT|初始化状态 h₀;s第 1 轮编码|生成多尺度特征;s第 1 轮解码|使用本轮跳跃连接;a传递解码特征|作为下一轮输入",
-"i共享网络参数|每轮复用同一组权重;s后续编码|重新提取多尺度特征;s后续解码|本轮跳跃连接独立;a检查循环深度|不足 T 轮则继续",
-"i结构对照|相同数据与训练步数;a单次、共享、非共享|分别统计参数与计算量;s分割读出|最后一轮或逐轮评估;l评价结果|配对 Dice、耗时和显存"
-], [(7,11)], "图示为直接特征循环   ·   概率反馈和瓶颈循环另作对照   ·   共享权重仍需执行每一轮计算")
-]
-
-def render(book, number, page):
-    slug, name, desc, rows, vertical, summary = page
-    model = ET.SubElement(ET.SubElement(book, "diagram", name=name, id=slug),
-                          "mxGraphModel", pageWidth="1240", pageHeight="560", grid="1")
-    cells = ET.SubElement(model, "root")
-    ET.SubElement(cells, "mxCell", id="0")
-    ET.SubElement(cells, "mxCell", id="1", parent="0")
-    svg = ET.Element("svg", xmlns="http://www.w3.org/2000/svg", viewBox="0 0 1240 560",
-                     width="1240", height="560", role="img")
-    ET.SubElement(svg, "title").text = name + " · " + desc
-    marker = ET.SubElement(ET.SubElement(svg, "defs"), "marker", id="arr",
-                           markerWidth="7", markerHeight="7", refX="6", refY="3", orient="auto")
-    ET.SubElement(marker, "path", d="M0 0 L6 3 L0 6 Z", fill="#536C84")
-
-    def box(key, x, y, w, h, label, fill, border, size=18, ink=INK):
-        ET.SubElement(svg, "rect", x=str(x), y=str(y), width=str(w), height=str(h),
-                      rx="12", fill=fill, stroke=border, **{"stroke-width": "2"})
-        parts = label.split("|")
-        for i, line in enumerate(parts):
-            pos = y + h/2 + (i - (len(parts)-1)/2)*29 + 6
-            ET.SubElement(svg, "text", x=str(x+w/2), y=str(pos), fill=ink,
-                          style=f"text-anchor:middle;font:{600 if i==0 else 400} {size-i*2}px Arial,Microsoft YaHei,sans-serif").text = line
-        style = (f"rounded=1;html=1;whiteSpace=wrap;fillColor={fill};strokeColor={border};"
-                 f"fontColor={ink};fontSize={size};strokeWidth=2;")
-        cell = ET.SubElement(cells, "mxCell", id=key, parent="1", vertex="1", style=style,
-                             value="<b>"+parts[0]+"</b>"+("<br>"+parts[1] if len(parts)>1 else ""))
-        ET.SubElement(cell, "mxGeometry", x=str(x), y=str(y), width=str(w), height=str(h),
-                      **{"as": "geometry"})
-
-    box("canvas", 1, 1, 1238, 558, "", "#FFFFFF", "#DCE5EC")
-    box("title", 25, 16, 660, 53, f"{number:02d}   {name}   /   {desc}", INK, INK, 22, "#FFFFFF")
-    for k, (role, text) in enumerate(zip("istal", ("输入", "学生", "教师", "机制", "目标"))):
-        box("legend"+role, 724+k*100, 22, 87, 41, text, *COLORS[role], 16)
-    coords = []
-    for r, row in enumerate(rows):
-        for c, field in enumerate(row.split(";")):
-            x, y = 26+c*305, 98+r*134
-            box("n"+str(len(coords)), x, y, 272, 90, field[1:], *COLORS[field[0]], 19)
-            coords.append((x, y))
-
-    def edge(a, b, via=()):
-        x, y = coords[a]
-        u, v = coords[b]
-        if via:
-            pts = [(x+136, y+90), *via, (u+136, v)]
-        elif y == v:
-            pts = [(x+272, y+45), (u-4, v+45)]
-        else:
-            pts = [(x+136, y+90), (u+136, v-4)]
-        ET.SubElement(svg, "polyline", points=" ".join(f"{i},{j}" for i,j in pts),
-                      fill="none", stroke="#536C84", style="stroke-width:2;marker-end:url(#arr)")
-        style = "edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#536C84;endArrow=block;"
-        if via:
-            style += "exitX=0.5;exitY=1;entryX=0.5;entryY=0;"
-        cell = ET.SubElement(cells, "mxCell", id=f"e{a}-{b}", parent="1", edge="1",
-                             source=f"n{a}", target=f"n{b}", style=style)
-        geo = ET.SubElement(cell, "mxGeometry", relative="1", **{"as": "geometry"})
-        if via:
-            path = ET.SubElement(geo, "Array", **{"as": "points"})
-            for i,j in via:
-                ET.SubElement(path, "mxPoint", x=str(i), y=str(j))
-
-    for a in (0,1,2,4,5,6,8,9,10):
-        edge(a, a+1)
-    for a,b in vertical:
-        edge(a,b)
-    if slug == "loopunet":
-        edge(3,5,[(1077,207),(467,207)])
-    if slug == "threshguide":
-        edge(4,10,[(162,343),(772,343)])
-    box("summary", 26, 484, 1187, 53, summary, "#F0F5FA", "#DCE5EC", 18)
-    ET.indent(svg)
-    ET.ElementTree(svg).write(OUT / (slug+".svg"), encoding="utf-8")
+('overview','Research atlas','One shared foundation · seven independent research directions',[
+ ('FOUNDATION',[('data','3D CT + HDF5','AMOS / FLARE22 / Synapse'),('student','Shared 3D U-Net','Encoder · decoder · classifier'),('teacher','FixMatch / CPS / NoTS','Reference and fast protocols'),('metric','Common evaluation','Dice · HD95 · checkpoints')]),
+ ('MECHANISM',[('mechanism','GradPath','Where should U gradients flow?'),('mechanism','U-Gain','What makes U supervision useful?'),('mechanism','SGDyna','Which update statistics matter?'),('mechanism','Foreground Erosion','When does foreground drift?')]),
+ ('METHODS',[('mechanism','ThreshGuide','Organ-wise threshold calibration'),('mechanism','Voxel Detox','Voxel-wise gradient weighting'),('student','LoopUNet','Shared vs independent depth'),('metric','Evidence & reporting','Paired comparisons · diagnostics')])],
+ [((0,0),(0,1)),((0,1),(0,2)),((0,2),(0,3))],
+ 'Research tracks are independent; the atlas is a navigation map, not a sequential algorithm.'),
+('fixmatch','FixMatch','Shared EMA-teacher training protocol',[
+ ('LABELED',[('data','Labeled CT + GT','Spatially aligned crop'),('student','Student U-Net','Labeled forward'),('student','Segmentation logits','Per-voxel classes'),('metric','Supervised loss','Mean of CE and Dice')]),
+ ('WEAK VIEW',[('data','Unlabeled weak view','Same spatial crop'),('teacher','EMA teacher','No gradient'),('teacher','Pseudo-label + confidence','Argmax and max probability'),('mechanism','Confidence gate','Valid voxel and confidence ≥ τ')]),
+ ('STRONG VIEW',[('data','Unlabeled strong view','Aligned with weak view'),('student','Same student','Strong-view forward'),('student','Segmentation logits','Per-voxel CE input'),('metric','Unsupervised loss','Divide by all valid voxels')])],
+ [((r,c),(r,c+1)) for r in range(3) for c in range(3)]+[((1,3),(2,3))],
+ 'Combine Ls + λLu → AdamW updates student → EMA teacher update. Reference: separate forwards; fast: merged forward.'),
+('gradpath','FixMatch GradPath','Controlled gradient routing through feature network and classifier',[
+ ('R0 · FULL',[('data','Same L / U inputs','Matched batch and teacher'),('student','Encoder + decoder','gL + gU'),('student','Classifier head','gL + gU'),('metric','R0 control','Both parameter groups receive U')]),
+ ('R1 · U-FEATURE',[('data','Same L / U inputs','Matched batch and teacher'),('student','Encoder + decoder','gL + gU'),('mechanism','Detached head weights','Head parameters: gL only'),('metric','R1 intervention','U updates features only')]),
+ ('R2 · U-HEAD',[('data','Same L / U inputs','Matched batch and teacher'),('mechanism','Detached U features','Feature parameters: gL only'),('student','Classifier head','gL + gU'),('metric','R2 intervention','U updates classifier only')])],
+ [((r,c),(r,c+1)) for r in range(3) for c in range(3)],
+ 'Rows are independent runs. Detach affects the U branch only; L still trains both groups. Use matched fast-protocol R0.'),
+('u-gain','U-Gain','Disentangling target semantics and gradient direction',[
+ ('CONTROL',[('data','Matched starting state','Weights · RNG · batches'),('student','Labeled supervision','CE + Dice'),('student','Supervised gradient','Reference direction'),('metric','Paired control','Keep labeled component fixed')]),
+ ('TARGET',[('data','Same U views','Weak + strong'),('teacher','Teacher targets','Labels · confidence · mask'),('mechanism','Target intervention','Controlled corruption / weighting'),('metric','U loss','Record actual target changes')]),
+ ('GRADIENT',[('data','Matched U gradient','Separate intervention arm'),('mechanism','Decompose direction','Aligned · conflicting · orthogonal'),('mechanism','Select / rescale','Track norm and coverage'),('metric','Student update','Measure actual optimizer step')])],
+ [((r,c),(r,c+1)) for r in range(3) for c in range(3)],
+ 'Separate target and gradient interventions. Report target quality, update norms and final EMA Dice.'),
+('sgdyna','SGDyna','Gradient statistics and counterfactual AdamW updates',[
+ ('CONSTRUCT',[('data','Same model state','Student · teacher · AdamW'),('teacher','Group of U batches','Matched pseudo-label pipeline'),('student','Per-batch gradients','Mean + centered residuals'),('mechanism','Candidate gradients','D0 / D1 / D2 / D3')]),
+ ('TRAIN',[('data','Independent runs','Matched supervised stream'),('mechanism','Select one candidate','Single / mean / noisy mean'),('student','Optimizer update','Measure actual compute'),('metric','Training endpoint','Final EMA Dice')]),
+ ('OFFLINE',[('data','Same checkpoint','Fixed validation batch'),('mechanism','Copy AdamW state','Independent candidate states'),('student','Virtual update','Actual parameter displacement'),('metric','Local utility','Validation loss / prediction shift')])],
+ [((r,c),(r,c+1)) for r in range(3) for c in range(3)],
+ 'D0 single · D1 mean · D2 isotropic noise · D3 structured low-rank noise. Local utility is not long-run performance.'),
+('erosion','Foreground Erosion','Longitudinal diagnosis of foreground and background drift',[
+ ('EARLIER',[('data','Fixed case / coordinates','Same preprocessing'),('teacher','Earlier checkpoint','Prediction + confidence'),('mechanism','Encode four states','FG/BG × high/low confidence'),('mechanism','Old state','Transition matrix row')]),
+ ('LATER',[('data','Same case / coordinates','Later epoch'),('teacher','Later checkpoint','Prediction + confidence'),('mechanism','Encode four states','Same confidence threshold'),('mechanism','New state','Transition matrix column')]),
+ ('ANALYZE',[('data','Aligned old + new states','Optional ground truth'),('mechanism','4 × 4 transitions','FG→BG and BG→FG'),('mechanism','GT-aware diagnosis','Correction vs forgetting'),('metric','Organ-wise report','Drift · volume · recall if GT')])],
+ [((r,c),(r,c+1)) for r in range(2) for c in range(3)]+[((2,0),(2,1)),((2,1),(2,2)),((2,2),(2,3)),((0,3),(1,3))],
+ 'Without ground truth, report prediction drift rather than true forgetting. No model update during diagnosis.'),
+('threshguide','ThreshGuide','Organ-specific pseudo-label threshold calibration',[
+ ('CALIBRATE',[('data','Labeled CT + GT','Per predicted class'),('teacher','Teacher confidence','Sort descending'),('mechanism','Prefix true positives','Evaluate at tied-score group ends'),('mechanism','Best candidate','Maximize 2TP / (k + GT)')]),
+ ('STATE',[('data','Previous threshold vector','Used for this training step'),('mechanism','Check valid candidates','Keep old value if invalid'),('mechanism','Smooth and clip','Class-wise threshold update'),('metric','Next-step thresholds','Persist updated vector')]),
+ ('TRAIN',[('data','Unlabeled weak view','No ground truth'),('teacher','Teacher pseudo-label','Class + confidence'),('mechanism','Gate with OLD τ','Valid and above class threshold'),('metric','Strong-view CE','Combine with supervised loss')])],
+ [((r,c),(r,c+1)) for r in range(3) for c in range(3)]+[((0,3),(1,3))],
+ 'Use previous thresholds for the current step; use calibrated thresholds next step. Track precision and coverage.'),
+('detox','Voxel Detox','Controlled voxel-level weighting of unsupervised loss',[
+ ('GATE',[('data','Weak view + valid mask','Exclude padding'),('teacher','Teacher probabilities','Class and confidence'),('mechanism','Confidence gate','Hard or soft transition'),('mechanism','Spatial candidates','Boundary / near FG / far BG')]),
+ ('WEIGHT',[('data','Optional reference view','Student / shifted teacher'),('mechanism','Probability disagreement','JS divergence'),('mechanism','Disagreement weight','Fixed or fitted β'),('mechanism','Combined voxel weight','Clip / adjust far background')]),
+ ('LOSS',[('data','Strong view','Spatially aligned'),('student','Student logits','Per-voxel class scores'),('student','Cross-entropy map','Keep voxel coordinates'),('metric','Weighted U loss','All-valid voxel denominator')])],
+ [((r,c),(r,c+1)) for r in range(3) for c in range(3)]+[((0,3),(1,3)),((1,3),(2,3))],
+ 'Disable all interventions to recover the hard gate. Track effective weight mass as well as Dice.'),
+('loopunet','LoopUNet','Separate recurrence depth from parameter capacity',[
+ ('PASS 1',[('data','Input CT','Initial state'),('student','Encoder','Multiscale features'),('student','Decoder','Within-pass skip connections'),('mechanism','Feature feedback','Input to next pass')]),
+ ('PASS 2…T',[('data','Previous decoded features','Shared recurrent state'),('student','Shared encoder','Reuse parameters'),('student','Shared decoder','Within-pass skip connections'),('mechanism','Depth control','Repeat until T passes')]),
+ ('COMPARE',[('data','Matched training budget','Independent model runs'),('mechanism','Single / shared / stacked','Separate depth and capacity'),('student','Segmentation readout','Last or per-pass predictions'),('metric','Paired evaluation','Dice · latency · VRAM')])],
+ [((r,c),(r,c+1)) for r in range(3) for c in range(3)],
+ 'Feature feedback connects passes; shared parameters do not remove recurrent compute. Keep supervised and SSL results separate.'),
+('workflow','Reproduction workflow','From local configuration to auditable experiment evidence',[
+ ('PREPARE',[('data','Select dataset preset','Copy example to local YAML'),('data','Prepare HDF5 + splits','Check spacing and case IDs'),('mechanism','Install matched torch','Verify imports and CUDA'),('metric','Inspect / smoke-test','Help, tests, short config')]),
+ ('EXECUTE',[('data','Choose baseline / arm','Explicit protocol and seed'),('mechanism','Plan launcher','Review GPU / NUMA / paths'),('student','Train independently','Unique experiment name'),('teacher','Save checkpoint + EMA','Log / summary / code snapshot')]),
+ ('EVIDENCE',[('data','Fixed validation cases','Sliding-window inference'),('metric','Dice and HD95','Record endpoint and best'),('mechanism','Paired analysis','Match budget and splits'),('metric','Archive provenance','Commit · config · seed · logs')])],
+ [((r,c),(r,c+1)) for r in range(3) for c in range(3)],
+ 'Examples are smoke configurations, not published recipes. Preserve private configs and use unique run names.')]
 
 
-if __name__ == "__main__":
-    OUT.mkdir(exist_ok=True, parents=True)
-    book = ET.Element("mxfile", host="app.diagrams.net")
-    for index, page in enumerate(PAGES):
-        render(book, index, page)
-    ET.indent(book)
-    ET.ElementTree(book).write(OUT / "research.drawio", encoding="utf-8")
+def render(book, index, page):
+    slug,title,subtitle,rows,edges,note=page
+    diagram=ET.SubElement(book,'diagram',id=slug,name=f'{index:02d} · {title}')
+    model=ET.SubElement(diagram,'mxGraphModel',dx='1280',dy='580',grid='1',gridSize='10',guides='1',tooltips='1',connect='1',arrows='1',fold='1',page='1',pageScale='1',pageWidth=str(W),pageHeight=str(H),background='#FFFFFF')
+    root=ET.SubElement(model,'root'); ET.SubElement(root,'mxCell',id='0'); ET.SubElement(root,'mxCell',id='1',parent='0')
+    svg=ET.Element('svg',xmlns='http://www.w3.org/2000/svg',viewBox=f'0 0 {W} {H}',width=str(W),height=str(H),role='img',**{'aria-label':title+' — '+subtitle})
+    ET.SubElement(svg,'title').text=title+' — '+subtitle
+    defs=ET.SubElement(svg,'defs'); marker=ET.SubElement(defs,'marker',id='arrow',markerWidth='8',markerHeight='8',refX='7',refY='4',orient='auto'); ET.SubElement(marker,'path',d='M0 0 L8 4 L0 8 Z',fill='#75869B')
+    def rect(x,y,w,h,fill,stroke='none',rx=12):
+        ET.SubElement(svg,'rect',x=str(x),y=str(y),width=str(w),height=str(h),rx=str(rx),fill=fill,stroke=stroke,**{'stroke-width':'1.4'})
+    def txt(x,y,value,size=16,color=INK,weight=400,anchor='start'):
+        ET.SubElement(svg,'text',x=str(x),y=str(y),fill=color,**{'font-family':'Arial, Helvetica, sans-serif','font-size':str(size),'font-weight':str(weight),'text-anchor':anchor}).text=value
+    def cell(key,x,y,w,h,value,style):
+        el=ET.SubElement(root,'mxCell',id=key,value=value,style=style,vertex='1',parent='1'); ET.SubElement(el,'mxGeometry',x=str(x),y=str(y),width=str(w),height=str(h),**{'as':'geometry'})
+    def plain(key,x,y,w,h,value,color,size=16,bold=False):
+        cell(key,x,y,w,h,escape(value),f'text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize={size};fontColor={color};fontStyle={1 if bold else 0};whiteSpace=wrap;')
+    rect(1,1,W-2,H-2,'#FFFFFF','#D6E1EB',18)
+    rect(16,16,W-32,95,'#142B47',rx=14)
+    txt(40,42,f'OPENSSSS4MI  /  RESEARCH ATLAS  /  {index:02d}',12,'#9FC9F6',700)
+    txt(40,76,title,31,'#FFFFFF',700); txt(40,98,subtitle,15,'#D0E0F0')
+    cell('header',16,16,W-32,95,'','rounded=1;arcSize=15;fillColor=#142B47;strokeColor=none;')
+    plain('kicker',40,26,950,24,f'OPENSSSS4MI  /  RESEARCH ATLAS  /  {index:02d}','#9FC9F6',12,True)
+    plain('title',40,49,950,34,title,'#FFFFFF',31,True); plain('subtitle',40,83,1150,20,subtitle,'#D0E0F0',15)
+    coords={}; nodes=[]
+    for r,(lane,items) in enumerate(rows):
+        y=126+r*123
+        rect(16,y,W-32,113,'#F8FAFC','#E2E8F0',12)
+        cell(f'lane{r}',16,y,W-32,113,'','rounded=1;fillColor=#F8FAFC;strokeColor=#E2E8F0;arcSize=12;')
+        txt(34,y+25,lane,13,MUTED,700); plain(f'label{r}',34,y+7,900,24,lane,MUTED,13,True)
+        for c,(role,a,b) in enumerate(items):
+            x=34+c*309; yy=y+36; w=282; h=66
+            coords[(r,c)]=(x,yy,w,h); nodes.append((r,c,role,a,b))
+    # Lines are rendered behind cards. Orthogonal paths use row gaps for cross-lane dependencies.
+    for i,(a,b) in enumerate(edges):
+        x,y,w,h=coords[a]; X,Y,Wn,Hn=coords[b]
+        if a[0]==b[0]:
+            d=f'M{x+w+2} {y+h/2} H{X-4}'; port='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'
+        elif a[1]==b[1]:
+            d=f'M{x+w/2} {y+h+2} V{Y-4}'; port='exitX=0.5;exitY=1;entryX=0.5;entryY=0;'
+        else: raise ValueError('Use aligned edges')
+        ET.SubElement(svg,'path',d=d,fill='none',stroke='#75869B',**{'stroke-width':'2','marker-end':'url(#arrow)'})
+        el=ET.SubElement(root,'mxCell',id=f'e{i}',edge='1',parent='1',source=f'n{a[0]}{a[1]}',target=f'n{b[0]}{b[1]}',style='edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#75869B;strokeWidth=2;endArrow=block;endFill=1;'+port); ET.SubElement(el,'mxGeometry',relative='1',**{'as':'geometry'})
+    for r,c,role,a,b in nodes:
+        x,y,w,h=coords[(r,c)]; fill,accent=PALETTE[role]
+        rect(x,y,w,h,fill,accent,10); rect(x+9,y+10,4,h-20,accent,rx=2)
+        txt(x+23,y+26,a,16,INK,700); txt(x+23,y+47,b,13,MUTED)
+        value=f'<b>{escape(a)}</b><br><font color="{MUTED}" style="font-size:13px">{escape(b)}</font>'
+        cell(f'n{r}{c}',x,y,w,h,value,f'rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor={fill};strokeColor={accent};strokeWidth=1.4;fontColor={INK};fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;')
+    rect(16,500,W-32,64,'#EAF1F7',rx=12); txt(36,522,'READING NOTE',12,'#3A6485',700); txt(36,546,note,14,INK)
+    cell('footer',16,500,W-32,64,'','rounded=1;fillColor=#EAF1F7;strokeColor=none;'); plain('footer-label',36,508,1100,20,'READING NOTE','#3A6485',12,True); plain('footer-text',36,529,1200,26,note,INK,14)
+    ET.indent(svg); ET.ElementTree(svg).write(OUT/f'{slug}.svg',encoding='utf-8',xml_declaration=True)
+
+
+def main():
+    OUT.mkdir(parents=True,exist_ok=True)
+    book=ET.Element('mxfile',host='app.diagrams.net',type='device',compressed='false',pages=str(len(PAGES)))
+    for i,page in enumerate(PAGES): render(book,i,page)
+    ET.indent(book); ET.ElementTree(book).write(OUT/'research.drawio',encoding='utf-8',xml_declaration=True)
+    print(f'Rendered {len(PAGES)} pages and SVGs into {OUT}')
+
+if __name__=='__main__': main()
