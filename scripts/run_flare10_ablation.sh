@@ -13,7 +13,7 @@
 set -euo pipefail
 
 # ---- writable TMPDIR for PyTorch DataLoader multiprocessing ----
-for _d in /data/lhy_data/tmp /var/tmp /tmp; do
+for _d in /var/tmp /tmp; do
     mkdir -p "$_d" 2>/dev/null || continue
     if [[ -d "$_d" && -w "$_d" ]]; then
         export TMPDIR="$_d" TEMP="$_d" TMP="$_d"
@@ -32,7 +32,7 @@ DATASET="FLARE10"
 SEED="2026"
 METHODS_CSV="FixMatch,CPS,NoTS"
 GPUS_SPEC="auto"
-CHECKPOINT_PATH="/data/lhy_data/SemiGen/checkpoints/FLARE10_Ablation"
+CHECKPOINT_PATH="./checkpoints/FLARE10_Ablation"
 BASE_DIR=""
 MIN_FREE_MEM_MB=16000
 MAX_GPU_UTIL=15

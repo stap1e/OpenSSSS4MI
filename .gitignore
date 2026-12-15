@@ -32,3 +32,16 @@ wandb/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Generated research artifacts
+/results/
+/reports/experiments/
+*.pth
+*.pt
+*.h5
+
+# Private datasets and experiment configs. Publish templates only.
+/data/
+*.yaml
+*.yml
+!/configs/*/*.example.yaml

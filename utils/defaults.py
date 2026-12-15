@@ -1,4 +1,4 @@
-DEFAULT_CHECKPOINT_PATH = '/data/lhy_data/SemiGen/checkpoints'
+DEFAULT_CHECKPOINT_PATH = './checkpoints'
 DEFAULT_DEVICE = 'cuda:7'
 DEFAULT_SEED = 2026
 DEFAULT_DETERMINISTIC = False

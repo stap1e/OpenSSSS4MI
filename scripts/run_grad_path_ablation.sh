@@ -7,7 +7,7 @@
 
 set -euo pipefail
 
-for _d in /data/lhy_data/tmp /var/tmp /tmp; do
+for _d in /var/tmp /tmp; do
     mkdir -p "$_d" 2>/dev/null || continue
     if [[ -d "$_d" && -w "$_d" ]]; then
         export TMPDIR="$_d" TEMP="$_d" TMP="$_d"
@@ -25,13 +25,13 @@ DATASET="FLARE10"
 SEED="2026"
 MODES_CSV="R0,R1,R2"
 GPUS_SPEC="auto"
-CHECKPOINT_PATH="/data/lhy_data/SemiGen/checkpoints/OpenSSSS4MI_GradPath"
+CHECKPOINT_PATH="./checkpoints/OpenSSSS4MI_GradPath"
 BASE_DIR=""
 MIN_FREE_MEM_MB=16000
 MAX_GPU_UTIL=15
 POLL_INTERVAL_SEC=5
 DRY_RUN=0
-PYTHON_BIN="${PYTHON_BIN:-/home/hongyu/miniconda3/envs/new/bin/python}"
+PYTHON_BIN="${PYTHON_BIN:-python}"
 EXTRA_ARGS=()
 
 usage() {
@@ -45,7 +45,7 @@ Options:
   --modes LIST             Comma-separated modes from {R0,R1,R2} (default: R0,R1,R2).
   --checkpoint-path DIR    Root output directory for checkpoints/logs/summaries.
   --base-dir DIR           Optional dataset root directory override (--base_dir).
-  --python BIN             Python executable (default: /home/hongyu/miniconda3/envs/new/bin/python).
+  --python BIN             Python executable (default: python).
   --dry-run                Print planned commands without executing.
   -h, --help               Show this help.
 USAGE

@@ -1,0 +1,22 @@
+# Illustrative smoke settings only. Copy to flare20.yaml for local overrides.
+# Keep the dataset identity and split size aligned with the selected alias.
+dataset: flare22
+nclass: 14
+labelnum: 20
+# Replace unit spacing with the actual voxel spacing before reporting HD95.
+spacing: [1.0, 1.0, 1.0]
+crop_size: [32, 64, 64]
+val_patch_size: [32, 64, 64]
+epochs: 2
+batch_size: 2
+lr: 0.001
+conf_thresh: 0.9
+branch_sync_w: 0.995
+criterion:
+  name: CELoss
+  kwargs:
+    ignore_index: 255
+model: unet_3d
+backbone: cnn
+baseline: unet
+lock_backbone: false

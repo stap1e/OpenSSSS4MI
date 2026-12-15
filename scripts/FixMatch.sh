@@ -1,7 +1,7 @@
 #!/bin/bash
 # ---- ensure a writable TMPDIR (torch DataLoader multiprocessing / resource_sharer need it) ----
 # /tmp on the root fs can fill up and wedge DataLoader workers; prefer /data.
-for _d in /data/lhy_data/tmp /var/tmp /tmp; do
+for _d in /var/tmp /tmp; do
     mkdir -p "$_d" 2>/dev/null || continue
     if [[ -d "$_d" && -w "$_d" ]]; then
         export TMPDIR="$_d" TEMP="$_d" TMP="$_d"
@@ -37,7 +37,7 @@ if [[ -n "${NUMACTL_NODE}" ]]; then
 else
     echo "NUMA bind: skipped for GPU ${GPUID} (no 0-7 mapping)"
 fi
-CHECKPOINT_PATH="${2:-/data/lhy_data/SemiGen/checkpoints/FLARE_NEW}"
+CHECKPOINT_PATH="${2:-./checkpoints/FLARE_NEW}"
 SEED=(1024 2026 2027) # 2026, 2027, 1024
 METHOD="FixMatch"
 DATASETS=("FLARE20" "FLARE10")
