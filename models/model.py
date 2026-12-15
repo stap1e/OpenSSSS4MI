@@ -8,6 +8,8 @@ Note that there are some modifications from the original paper, such as
 the use of batch normalization, dropout, and leaky relu here.
 The implementation is borrowed from: https://github.com/ozan-oktay/Attention-Gated-Networks
 """
+import math
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -15,6 +17,13 @@ from einops import rearrange, repeat
 from torch.nn import Dropout, LayerNorm, Softmax
 
 from utils.model_process import init_weights
+
+# SCD head defaults (see SCDHead): starting value of the scale s, and the norm floor.
+# A random head already clears FixMatch's 0.95 threshold for ~6% of voxels at s=16 and
+# ~33% at s=30 (FLARE10 batches), so the first pseudo-labels would come from random
+# directions; at s=8 none do.
+SCD_SCALE_INIT = 8.0
+SCD_EPS = 1e-8
 
 def kaiming_normal_init_weight(model):
     for m in model.modules():
@@ -346,6 +355,130 @@ class unet_3D_wtcls(nn.Module):
             return out, feature_final
 
         return out
+
+
+def _inverse_softplus(value):
+    """The θ for which ``softplus(θ) == value``, for value > 0."""
+    value = float(value)
+    if value <= 0:
+        raise ValueError(f'SCD scale must be positive, got {value}')
+    if value < 20:
+        return math.log(math.expm1(value))
+    return value + math.log1p(-math.exp(-value))
+
+
+def _class_weight_container(conv):
+    """The network's pointwise class conv. The heads below keep that very module in the tree,
+    so for one seed every head starts from the weights ``unet_3D_wtcls`` starts from."""
+    if tuple(conv.kernel_size) != (1, 1, 1) or conv.groups != 1:
+        raise ValueError('class weights must come from a pointwise conv')
+    return conv
+
+
+def _class_weight_dot(weight, feature):
+    """``w_c^T f_i`` for every class and voxel, in fp32 even under autocast.
+
+    The head is a 16-channel dot product, so the exact math is cheap, while bf16 or TF32
+    would quantise normalised weights and features. matmul (not conv) keeps cudnn's TF32
+    conv path out of it.
+    """
+    with torch.autocast(device_type=feature.device.type, enabled=False):
+        n, _, *space = feature.shape
+        logits = torch.matmul(weight.float().flatten(1), feature.float().flatten(2))
+        return logits.view(n, -1, *space)
+
+
+class WeightNormHead(nn.Module):
+    """Weight-normalised linear head: ``z_ic = (w_c / ||w_c||)^T f_i + b_c``.
+
+    Only the class-weight norm leaves the logits. The feature norm and the bias stay, so a
+    voxel's confidence can still grow with ``||f_i||``. This is the step between the linear
+    head and :class:`SCDHead` (arm A1 in docs/SCD_HEAD_STAGE1_EXPERIMENTS.md). The feature
+    gradient is ``Ŵ^T (p - y)`` with Ŵ the unit class weights: the same direction as for the
+    linear head, up to the per-class scaling by ``1 / ||w_c||``.
+    """
+
+    def __init__(self, conv, eps=SCD_EPS):
+        super().__init__()
+        self.proj = _class_weight_container(conv)
+        self.eps = float(eps)
+
+    def forward(self, feature):
+        weight = F.normalize(self.proj.weight, dim=1, eps=self.eps)
+        return _class_weight_dot(weight, feature) + self.proj.bias.float().view(1, -1, 1, 1, 1)
+
+
+class SCDHead(nn.Module):
+    r"""Semantic-Confidence Decoupled head.
+
+    Standard head: ``z_ic = w_c^T f_i + b_c``.
+    SCD head:      ``z_ic = s * (w_c^T f_i) / (||w_c|| ||f_i||)``.
+
+    ``conv`` is the network's pointwise class conv and only supplies the class weights
+    ``w_c``; its bias is dropped. Keeping that conv in the module tree preserves the
+    init order, so for one seed ``unet_3D_wtcls_scd`` starts from exactly the weights
+    ``unet_3D_wtcls`` starts from and only the head's functional form differs.
+
+    ``s`` is a single positive global scale. It is stored as ``s = softplus(scale_raw)``
+    so it cannot leave ``(0, inf)`` without clamping. It is listed in ``no_weight_decay``
+    because a weight decay on it would pull the temperature down for reasons unrelated
+    to the loss. With ``learn_scale=False`` it becomes a buffer and stays at
+    ``scale_init``.
+
+    With cosine similarities in [-1, 1] the logits span ``[-s, s]``, so the softmax
+    confidence of a voxel is bounded by its angular margin: no feature-norm or
+    weight-norm growth can raise it further. With f̂ = f / ||f||, the feature gradient
+
+        ∇_f L = (s / ||f||) (I - f̂ f̂ᵀ) Ŵᵀ (p - y)
+
+    lies in the tangent space of the feature direction, so the head's gradient cannot
+    move a voxel's confidence by stretching ``f`` along itself.
+    """
+
+    no_weight_decay = ('scale_raw',)
+
+    def __init__(self, conv, scale_init=SCD_SCALE_INIT, eps=SCD_EPS, learn_scale=True):
+        super().__init__()
+        self.proj = _class_weight_container(conv)
+        self.proj.bias = None
+        self.eps = float(eps)
+        raw = torch.tensor(_inverse_softplus(scale_init))
+        if learn_scale:
+            self.scale_raw = nn.Parameter(raw)
+        else:
+            self.register_buffer('scale_raw', raw)
+
+    @property
+    def scale(self):
+        return F.softplus(self.scale_raw)
+
+    def forward(self, feature):
+        with torch.autocast(device_type=feature.device.type, enabled=False):
+            unit_feature = F.normalize(feature.float(), dim=1, eps=self.eps)
+            unit_weight = F.normalize(self.proj.weight, dim=1, eps=self.eps)
+            return self.scale * _class_weight_dot(unit_weight, unit_feature)
+
+
+class unet_3D_wtcls_scd(unet_3D_wtcls):
+    """``unet_3D_wtcls`` whose pointwise class conv is read through :class:`SCDHead`.
+
+    The parent constructor builds the standard linear head first, so the random stream
+    up to and including the head matches ``unet_3D_wtcls``, and ``kaiming_normal_init_weight``
+    re-initialises the same conv in the same order.
+    """
+
+    def __init__(self, in_chns, class_num, scale_init=SCD_SCALE_INIT, eps=SCD_EPS, learn_scale=True):
+        super().__init__(in_chns, class_num)
+        self.classifier = SCDHead(self.classifier, scale_init=scale_init, eps=eps, learn_scale=learn_scale)
+
+
+class unet_3D_wtcls_wn(unet_3D_wtcls):
+    """``unet_3D_wtcls`` whose pointwise class conv is read through :class:`WeightNormHead`
+    (same init-order property as ``unet_3D_wtcls_scd``)."""
+
+    def __init__(self, in_chns, class_num, eps=SCD_EPS):
+        super().__init__(in_chns, class_num)
+        self.classifier = WeightNormHead(self.classifier, eps=eps)
 
 
 class unet_3D_wtcls_deep(nn.Module):
