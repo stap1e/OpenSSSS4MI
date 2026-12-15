@@ -125,6 +125,7 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 - **区域与代理（H6c/H6d）**：区域按 GT 的 6 邻域定义——边界=存在不同标签 6 邻域的体素（前景/背景两侧），内部=前景非边界，背景=背景非边界。代理：`|∇I|`（中心差分，边界/对比度）、局部 `3×3×3` 强度 std（纹理）、局部 `3×3×3` 均值（上下文）。对每头报三区域 `mean α_k` 及 `α_k` 与三代理的 Pearson/Spearman 相关：探针计算的是**跨 patch 汇总的体素级相关**（`pooled_alpha` vs `proxy_all`），不是逐 patch 相关；同一 patch 内体素不独立，仅作描述性/方向性证据，不作显著性推断（跨 seed 方向一致性与效应量才是判据）。形态学无直接单体素代理，只能用器官类别/大小分组、控制边界后的内部-背景差、逐器官 Dice 间接讨论；无器官级证据就不把某头命名为“形态头”。角色命名需达 §9.2 阈值、跨 seed 同向、且该头对该代理相关高于其他头；四头不必对应四角色；对应关系是事后探索性的。
 - **头分化与塌缩（H6a）**：看 `head_wcos_*`、`head_corr_*`、`head_agree_*`、`aux_div` 轨迹。复制塌缩：`head_wcos_max` 高（如 ≥0.98）、`head_corr_mean` 高（≥0.98）、`head_agree_min` 接近 1、`alpha` 集中；保持差异：`head_corr_mean` 明显低于 1、`head_wcos_mean` 不趋近 1、`head_agree_min` 明显低于 1。随机头初始近似正交（`wcos≈0`）不是分工证据；对照 H1 vs H4 的头指标轨迹及 H4_DIV/BAL/DIVBAL 的影响。
 - **梯度与证据等级**：单元测试覆盖主 CE/辅助损失对各专家与门控的梯度（balance/entropy 均匀点对门控为 0，§3.6）；冒烟测量相对主损失的梯度范数。H6 证据按 §9.2 在 3 个 seed 的 H4/H5 检查点上评估：输入相关+区域/代理+非复制均有为支持，仅有路由结构但头间接近复制或仅部分 seed 一致为部分支持，路由近均匀/常量或头塌缩为不支持，缺检查点/探针为无法判定。性能提升不等于分工。
+
 ## 5. 实验臂与消融
 
 启动脚本 arm 映射（`--arms` 接受 ID 或主臂名 `single/avg/concat/split/adaptive`，大小写不敏感）：
@@ -167,6 +168,7 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 | 初始化与环境 | `seed_everything(args.seed)` 后构建模型再 `kaiming_normal_init_weight`；同 seed 编码器/解码器/原分类卷积逐位一致、RNG 状态一致（§3.5）；`10.20.49.124`，`/home/hongyu/OpenSSSS4MI`，`ecai` 环境，8×RTX 4090；记录时 GPU 0–3 空闲、4–7 占用（详见记录） |
 
 主表全部用 `fast`，不混入 `reference`；`reference` 只用于纯臂独立核对（若做，单独报告）。启动器 `--gpus auto` 选空闲显存 ≥16000 MiB 且利用率 ≤15% 的卡，显式 `--gpus` 可覆盖；同 seed 各臂按 seed 分组相邻启动，并发运行可能落在不同 GPU，跨 GPU 的微小差异计入运行波动。不改变数据划分、阈值、增强/学习率/EMA；任何这类改变都不是本实验的臂，必须另起实验名并单独报告。
+
 ## 7. 指标
 
 ### 7.1 验证性能（`summary.json`，所有臂同口径）
@@ -203,6 +205,7 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 - **H0 没有路由/头间诊断**：不产生 `alpha_*`、`head_corr_*`、`head_agree_*`、`head_wcos_*`、`aux_div`、`aux_balance`、`aux_entropy`、`gate_w_norm`，启动器报告中这些列为 `-`。H0 接受率在 `summary.json` 为 `last_select_rate`/`last_select_fg_share`，TB 为 `epoch/select_rate`/`epoch/select_fg_share`。
 - 对 MoE 臂：`head_corr_*`/`head_agree_*`/`head_wcos_*`/`aux_div` 对所有 MoE 融合（含 `avg`/`concat`/`split`）都有；`alpha_*`/`gate_w_norm`/`aux_balance`/`aux_entropy` 仅 adaptive。
 - **汇总与检查点**：`extra_summary_fn` 写出 `head`、`div_weight`、`balance_weight`、`gate_entropy_weight`、`moe_config`、`head_params`、`total_params_m`、`head_param_share` 与上述指标的 `last_*`；`single` 的 `moe_config` 为 `{'fusion':'single','num_heads':1,'num_classes':...,'in_channels':16,'logit_scale':1.0}`。`latest.pth`（及每 epoch checkpoint）含 `moe_config`、`head`、`model`/`model_ema`、优化器等；`ep*_m*_ema*.pth` 只保存 `model`/`model_ema`，不含 `moe_config`——探针用 `latest.pth`，或对最优 checkpoint 显式给头参数。
+
 ## 8. 统计分析计划（事先写定）
 
 - **单位与配对**：统计单位是 seed；同 seed 配对 `Δ_s=metric(arm,s)−metric(ref,s)`；报告每 seed 值、均值、样本标准差（n−1）、配对差 min/max 与同号 seed 数。单 seed 阶段只报值。
@@ -213,6 +216,7 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 - **判定方式**：以配对效应量+跨 seed 方向一致性为主，不以 p 值为主（n=3）；可附配对差均值与区间（描述性），不把“不显著”写成“无差异”。主对比与探索性消融分开报告；不对探索性对比做多重校正后的强结论。机制判定在训练检查点上做探针，性能与机制分别报告；H4 性能提升但 H6 不支持时写“有性能差异、无分工证据”。
 - **报告完整性**：每个 run 都进入启动器报告（含 `MISSING`/`PARTIAL`）；`Across seeds` 表只用 `OK` 运行；失败/中断运行保留并说明，不删除、不覆盖。
 - **预算**（按 SCD 阶段一同环境估计：`fast` 约 0.7–0.9 s/iter，75 epoch≈37500 iter，约 8–10 h/run；以首次运行 `total_train_time_sec` 为准）：阶段 1 约 5 runs≈40–50 GPU·h；阶段 2 约 12 runs≈96–120 GPU·h；阶段 3 核心 6 臂另 2 seed=12 runs≈96–120 GPU·h，关键消融另 2 seed 约 8 runs≈64–80 GPU·h；合计约 30–40 runs、约 250–400 GPU·h。均为估计，未运行前不作承诺。
+
 ## 9. 预注册判据与决策规则
 
 ### 9.1 性能假设（H1–H5）
@@ -243,7 +247,9 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 | 头分化（非复制） | `head_corr_mean≤0.90` 或 `head_wcos_mean≤0.80`（同时报告初始值），且 `head_wcos_max<0.98`、`head_corr_mean<0.98` | 头塌缩为复制；H6a 不支持 |
 | 角色命名 | 某头满足上述代理相关+区域差异+高于其他头；“形态”需器官级/形状级证据（逐器官 alpha 或体积分组差异在 ≥2/3 seed 一致）；否则不命名 | 只报“边界/纹理/上下文”倾向或“未观察到”；不把四类角色当结论 |
 
-**边界**：探针 `alpha` 来自验证 patch，训练期 `alpha_entropy` 来自训练强增强视图；不一致时以方向/结构是否一致为准。代理相关是体素级（跨 patch 汇总）的 Pearson/Spearman：同一 patch 内体素不独立，仅作描述性/方向性证据，不作显著性推断；且相关不是因果（器官类别/位置/边界本身与纹理、局部均值相关）。区域差异+shuffle 输入依赖+代理相关三者同时成立才支持“输入相关的区域分化”。逐样本门控的 patch 内 shuffle 不变是构造性质，不能据此判“不输入相关”。只有 `alpha` 随区域变化但四头相关仍高、`wcos` 仍≈1 时，最多支持“路由按区域变化”，不支持“四个专家有不同判别模式”。负面/无效结果照实报告；不跨 seed、不跨协议、不跨研究直接比较；n=3 不足以证明“等价”；关于 K、温度、辅助权重的结论只适用于本设置（FLARE10、75 epoch、FixMatch fast、64×128×128、K=4 附近）。\n\n## 10. 风险与限制
+**边界**：探针 `alpha` 来自验证 patch，训练期 `alpha_entropy` 来自训练强增强视图；不一致时以方向/结构是否一致为准。代理相关是体素级（跨 patch 汇总）的 Pearson/Spearman：同一 patch 内体素不独立，仅作描述性/方向性证据，不作显著性推断；且相关不是因果（器官类别/位置/边界本身与纹理、局部均值相关）。区域差异+shuffle 输入依赖+代理相关三者同时成立才支持“输入相关的区域分化”。逐样本门控的 patch 内 shuffle 不变是构造性质，不能据此判“不输入相关”。只有 `alpha` 随区域变化但四头相关仍高、`wcos` 仍≈1 时，最多支持“路由按区域变化”，不支持“四个专家有不同判别模式”。负面/无效结果照实报告；不跨 seed、不跨协议、不跨研究直接比较；n=3 不足以证明“等价”；关于 K、温度、辅助权重的结论只适用于本设置（FLARE10、75 epoch、FixMatch fast、64×128×128、K=4 附近）。
+
+## 10. 风险与限制
 
 1. **方差匹配是分布级**：单头初始 logit 标准差随 seed 与真实特征分布变化；`variance` 只保证平均意义一致，H4 与 H0 的初始置信度/接受率可能因 seed 略有差异。H4 vs H1 共享专家与初始化，不受此影响；`H4_UNIT` 只能检验整体去尺度，不能逐 seed 精确匹配。
 2. **H0 只有接受率诊断**：H0 记录 `select_rate`/`select_fg_share`，可与 H1–H5 比较；但没有 `alpha_*`、`head_*`、`aux_*`、`gate_w_norm`。H4−H0 差异仍可能混入伪标签数量/前景构成（用接受率检查）；H4−H1 初始函数相同、接受率可比较，是更干净的“路由”对比。
@@ -255,12 +261,14 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 8. **训练尚未发生**：所有性能结论、H1–H5 判定尚未产生；运行时间估计来自 SCD 阶段一（约 8–10 h/run），实际以首次运行 `summary.json` 为准。GPU 可能被其他任务占用（记录时 4–7 忙），自动选卡可能减少并发，不保证在给定时限内完成全部组合。正式核心只有 3 个 seed；n=3 时均值/标准差极不稳定，`Supported` 门槛仍可能受单次异常运行影响；不用 p 值作硬门槛，不把“未达阈值”写成“无差异”。
 9. **模型选择与协议限制**：`best_mdice_primary` 是 12 次验证上的最大值，与“最后 epoch”不同；`summary.json` 不保存最后 epoch Dice 或逐 case Dice，逐类 Dice 只在日志，逐 case 分析需额外推理（未实现）；HD95 只算最后 3 次验证。辅助臂只能在 `ema_teacher+fast` 下运行；`reference` 不能与辅助权重同用；`cps`/`no_ts` 在本入口被拒绝。主表不能混入 `reference`；H0 的 `reference` 与 `fast` 一致性未在本矩阵中系统检验。
 10. **复现、并发编辑与未覆盖变体**：实现基于提交 `29fd0f1`+未提交的共享 runner hook 与 SCD 并行改动（后续已提交为 `9675eb7`/`c64e8cc` 等，见记录）；完整复现需记录仓库状态、运行目录 `code/` 副本与运行戳。默认 `--deterministic False`，同 seed 不保证逐位一致；H5/H4_DIVBAL 若在不同 GPU 上跑，差异含 GPU 因素；8×4090 与其他研究共用，wall-clock 波动不应直接当算法成本差异。`gate_norm=l2`、`gate_init_std>0`、`gate_entropy_weight>0`、`avg/concat` 的 `grouped`/`unit` 变体、非 2/4/8 的 K 不在默认臂表，只能经 `-- EXTRA_ARGS` 临时运行；`H4_UNIT` 只覆盖 `full`，`grouped+unit` 需 `--arms H4_UNIT -- --expert_prior grouped`（未纳入主矩阵）。
+
 ## 11. 变更规则
 
 - 本设计在正式训练前写定；H5/辅助权重已由冒烟确认并冻结（`0.05`/`0.01`，见记录）。训练开始后臂表、主指标、判定阈值不再修改。
 - 任何必要变更（新增臂、修改权重、修改判据、新增 seed）追加到记录文件的“变更记录”（日期、原配置、原因、影响的对比与结论）；已有运行不删除、不覆盖。
 - 改变 `--head`/`--num_heads`/`--expert_prior`/`--head_scale`/`--gate_*`/辅助权重、阈值、协议、数据划分或训练预算，必须使用新的 `--exp`/实验名与新运行目录；不能复用已完成的实验名（启动器按 `summary.json` 完成状态跳过，改配置复用名字会静默沿用旧运行）。`-- EXTRA_ARGS` 覆盖臂参数时，报告/记录须写明覆盖后的实际命令与实验名。
 - 代码修复仅当发现实现 bug 时进行；修改后受影响臂需重跑，并在记录中注明修复内容、影响范围与旧结果处理。文档与实现不一致时以代码为准，修正文档并记录。探针/判据调整只能发生在看到多种子训练结果之前；看到部分结果后调整的分析标为“事后探索”，不进入预注册判定。负面/无效结果同样进入记录与报告；不因结论不理想而删运行或换指标；不因第一个 seed 的结果决定后续 seed 是否运行。与 SCD 并行：不修改 SCD 文件/README/research_guide（由 lead 统一处理）；本研究为新增文件，改动限于 `models/moe_head.py`、`semi/FixMatchMoE.py`、`scripts/run_moe_head_ablation.sh`、`scripts/smoke_moe_head.py`、`scripts/analyze_moe_routing.py`、`tests/test_moe_head.py`（及探针测试）、`docs/MOE_HEAD_*`；共享的 `utils/semi_runner.py` 只依赖既有 hooks，不改动。
+
 ## 12. 文件、命令与复现
 
 ### 12.1 文件
@@ -337,8 +345,8 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 "$PY" scripts/smoke_moe_head.py \
     --split val --limit <N> --device cpu --out <dir>
 ```
 
-- 探针检查点：`--checkpoint` 由 `moe_config` 重建头并加载 `state['model']`；`--head/--num_heads/...` 只在无 `moe_config` 或 `--random` 时回退。`latest.pth` 含 `moe_config`/`head`；`ep*_m*_ema*.pth` 只含权重，须显式给头参数。
-- 探针 `--gate-mode auto|init|handset|random`（`handset` 把门控行设为已知通道：梯度/局部均值/局部标准差/前景掩码；`init` 为零假设；`random` 为随机非零门控）与 `--synthetic structured|iid`、`--crop D,H,W`、`--seed`、`--gate-random-std` 为相对规格的补充参数。输出（JSON+MD）：`alpha` 均值/std/熵/份额、跨体素 std、`max|α−1/K|`、shuffle 前后 `mean|Δα|`、门控权重范数；6 邻域区域（边界/内部/背景）的 `alpha` 均值与计数；`alpha_k` 与梯度/局部 std/局部均值的 Pearson+Spearman；逐头权重余弦、logit 相关、argmax 一致率、logit std；`checks` 块（uniform/gate-zero/shuffle-zero/known-pattern）；`alpha_maps.npz` 与中切片 PNG。
+- 探针检查点：`--checkpoint` 由 `moe_config` 重建头并加载 `state['model']`（`moe_config` 优先）；`--head/--num_heads/...` 只在检查点无 `moe_config` 或 `--random` 时回退（无 `moe_config` 的单头可由 `classifier.weight` 推断）。`latest.pth` 含 `moe_config`/`head`；`ep*_m*_ema*.pth` 只含权重，须显式给头参数。
+- 探针 `--gate-mode auto|init|handset|random`（`handset` 把门控行设为已知通道：头 0 梯度、头 1 局部均值、头 2 局部 std、头 3 前景掩码；`init` 为零假设；`random` 为随机非零门控）与 `--source data|synthetic`、`--synthetic structured|iid`、`--handset-std`、`--synthetic-shape`、`--synthetic-seed`、`--crop D,H,W`、`--seed`、`--gate-random-std`、`--base_dir`、`--no-shuffle`、`--no-save-png` 为相对规格的补充参数；`--source data` 为确定性中心裁剪，`--source synthetic` 生成椭球 GT+带纹理亮前景。输出（JSON+MD）：`alpha` 均值/std/熵/份额、跨体素 std、`max|α−1/K|`、shuffle 前后 `mean|Δα|`、门控权重范数；6 邻域区域（边界/内部/背景）的 `alpha` 均值与计数；`alpha_k` 与梯度/局部 std/局部均值的 Pearson+Spearman（跨 patch 汇总的体素级）；逐头权重余弦、logit 相关、argmax 一致率、logit std；`checks` 块（uniform/gate-zero/shuffle-zero/known-pattern）；`alpha_maps.npz` 与中切片 PNG。
 - 数据：`--source data` 读该 split 的 `labeled_h5` 体数据做确定性中心裁剪（不经过 SemiOrgan）；`--source synthetic` 生成椭球 GT+带纹理亮前景；`--random` 用于零假设校验。区域/代理/置换的具体实现以脚本为准；§4 是协议要求，若实现细节不同，记录中列明并以实现为准。
 
 - 复现清单：提交号 `29fd0f1`/`9675eb7`/`c64e8cc`/`9d1235d`（见记录）+ 运行目录 `code/` 副本与运行戳、每个 run 的 arm/seed/实际命令行/GPU/summary/report；FLARE10 划分与 `configs/flare/flare10.yaml`、验证集固定 20 例；环境 `10.20.49.124`、`/home/hongyu/OpenSSSS4MI`、`ecai`、torch 2.10+cu128、8×RTX 4090；两文档同步到服务器 `/home/hongyu/OpenSSSS4MI/docs/` 并保持 LF。文档与代码不一致以代码为准。
