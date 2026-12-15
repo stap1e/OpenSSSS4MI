@@ -2,13 +2,13 @@
 
 [返回 README](../README.md) · [实验手册](research_guide_zh.md) · [实验设计](MOE_HEAD_EXPERIMENT_DESIGN.md) · [训练入口](../semi/FixMatchMoE.py) · [启动脚本](../scripts/run_moe_head_ablation.sh)
 
-状态：实现、单元/探针测试、启动器检查与冒烟测试已完成；**未进行任何完整训练**（FLARE10 75 epoch 训练未运行），因此本文件没有训练结果。运行日期：2026-12-15/16（UTC 与北京时间混用处均标注）；冒烟数据生成于 2026-12-15T18:09:50Z 的完整冒烟运行，随后为统一推荐文案重跑（数据表不变）。本文件记录实际执行过的命令、观测到的数字与仍未完成的事项。
+状态：实现、单元/探针测试、启动器检查与冒烟测试已完成；**未进行任何完整训练**（FLARE10 75 epoch 训练未运行），因此本文件没有训练结果。运行日期：2026-12-15/16（UTC；北京时间=UTC+8）。完整冒烟首轮完成于 2026-12-15T18:09:50Z，为统一推荐文案重跑后于 **18:13 UTC** 落盘（数据表不变；最终 `smoke.json` 467,607 B、`smoke.md` 32,384 B）。本文件记录实际执行过的命令、观测到的数字与仍未完成的事项。
 
 ## 1. 环境与仓库状态
 
-- 服务器：`10.20.49.124`，源仓库 `/home/hongyu/OpenSSSS4MI`（git）。本地镜像 `C:\Users\16025\PythonProjects\QTrading\OpenSSSS4MI` 在写记录时仍停在 `29fd0f1`，未 fast-forward；文档先按服务器工作树与本地同步文件核对，服务器为准。
+- 服务器：`10.20.49.124`，源仓库 `/home/hongyu/OpenSSSS4MI`（git）。本地镜像 `C:\Users\16025\PythonProjects\QTrading\OpenSSSS4MI` 在写记录时仍停在 `29fd0f1`，未 fast-forward；文档按服务器工作树与本地同步文件核对，服务器为准。
 - 解释器：`/home/hongyu/miniconda3/envs/ecai/bin/python`；Python 3.10.19，torch `2.10.0+cu128`，CUDA 12.8，8×RTX 4090（记录时 GPU 0–3 空闲、4–7 被其他任务占用）。
-- 数据：FLARE10（`configs/flare/flare10.yaml`）：`nclass=14`、75 epoch、batch 4、lr 0.1、`conf_thresh=0.95`、crop `64×128×128`、`labelnum=10`；数据目录别名 `data/FLARE22-320`。
+- 数据：FLARE10（`configs/flare/flare10.yaml`）：`nclass=14`、75 epoch、batch 4、lr 0.1、`conf_thresh=0.95`、crop `64×128×128`、`labelnum=10`；数据目录别名 `data/FLARE22-320`。`mDice` 对 13 个前景类取平均（`nclass−1`，背景不计入）。
 - 写记录时的服务器提交（`git log --oneline`）：
   - `9d1235d docs(research): refresh the ten-page atlas and add an offline viewer`（HEAD）
   - `87ee265 docs(scd): record early scale probe results and explain head selection`
@@ -16,26 +16,27 @@
   - `cf7ffd8 docs(research): add SCD and MoE workflows to the experiment guide`
   - `9675eb7 feat(moe): add gated classification heads and paired FixMatch ablations`
   - 更早：`1219103`（依赖拆分）。
-- 并发 SCD 工作已随上述提交合入；MoE 核心与启动器在 `9675eb7`。写记录时服务器 `git status` 显示未跟踪：`scripts/smoke_moe_head.py`、`scripts/analyze_moe_routing.py`、`tests/test_moe_probe.py`，以及修改中的 `README.md`。
-- **默认分类头归一化**（最终集成时）：入口 `--head` 默认值与 `build_moe_model` 默认值改为 `single`（`DEFAULT_HEAD='single'`；`tests/test_moe_head.py::test_parser_defaults_aliases_and_validation` 期望默认 `single`、`default_exp` 为 `FixMatchMoE_single_FLARE10_seed2026`，aux 校验用例显式传 `--head adaptive`）。这只改变"不指定头时"的默认行为；启动器始终显式传 `--head`，H0/H1..H5 臂定义不变，基线 H0 仍为 `--head single`（与 FixMatch 一致）。设计文档 §1/§3 已按此更新。
-- 训练入口只支持 `--paradigm ema_teacher`；`cps`/`no_ts` 被 `validate_args` 拒绝（SCD 头入口等其它入口不受影响）。
+- 并发 SCD 工作已随上述提交合入；MoE 核心与启动器在 `9675eb7`，默认头归一在 `c64e8cc`。写记录时服务器 `git status`：修改中 `README.md`、`models/moe_head.py`、`semi/FixMatchMoE.py`、`tests/test_moe_head.py`；未跟踪 `scripts/smoke_moe_head.py`、`scripts/analyze_moe_routing.py`、`tests/test_moe_probe.py`、`docs/MOE_HEAD_EXPERIMENT_DESIGN.md`、`docs/MOE_HEAD_EXPERIMENT_RECORD.md`。**lead 将在文档同步后统一收尾提交**（截至本文写定尚未入库；入库后以 `git log` 为准）。
+- **默认分类头归一化**（最终集成）：入口 `--head` 默认值与 `build_moe_model` 默认值改为 `single`（`DEFAULT_HEAD='single'`；`tests/test_moe_head.py` 期望默认 `single`、`default_exp` 为 `FixMatchMoE_single_FLARE10_seed2026`，aux 校验用例显式传 `--head adaptive`）。只改变“不指定头时”的默认行为；启动器始终显式传 `--head`，H0/H1..H5 臂定义不变，基线 H0 仍为 `--head single`。
+- 训练入口只支持 `--paradigm ema_teacher`；`cps`/`no_ts` 被 `validate_args` 拒绝（其它入口不受影响）。
+- **收尾修复（工作树）**：verifier 发现 `MoEStats` 的教师 pending 采样原为 `sample=(slice(None), slice(None), *self.strides)`，只索引了单个 `(2,4,4)` 体素；已改为逐维步长切片 `[slice(None, None, int(s)) for s in strides]`，测试更新（`teacher_voxels == 8*8*8`）；修复后 28 passed。修复前无任何训练运行，**没有实验结果受影响**；冒烟的教师接受率是整批（full-batch）估计、不经过该 hook，数字不受影响。并发的 SCD `HeadStats`（`semi/FixMatchSCD.py`）存在相同的整数索引模式，本次**未改动**（避免触碰 SCD 工作），建议单独修复。
 
 ## 2. 新增/相关文件
 
 | 文件 | 状态 | 作用 |
 |---|---|---|
-| `models/moe_head.py` | 已提交（`9675eb7`；默认头随 `c64e8cc` 归一为 `single`） | `MoEHead`、`unet_3D_wtcls_moe`、`build_moe_model`、门控/辅助损失/诊断/初始化 |
-| `semi/FixMatchMoE.py` | 已提交（`9675eb7`） | 训练入口、`MoEStats`（含 H0 教师接受率）、自定义 EMA 步、`validate_args` |
-| `tests/test_moe_head.py` | 已提交（`9675eb7`；默认相关测试随 `c64e8cc`） | 18→19 个测试函数（见 §3 计数说明） |
+| `models/moe_head.py` | 已提交（`9675eb7`；默认头随 `c64e8cc` 归一并修 docstring，收尾工作树待提交） | `MoEHead`、`unet_3D_wtcls_moe`、`build_moe_model`、门控/辅助损失/诊断/初始化 |
+| `semi/FixMatchMoE.py` | 已提交（`9675eb7`；teacher 采样修复与 concat 注释修正在收尾工作树） | 训练入口、`MoEStats`（含 H0 教师接受率）、自定义 EMA 步、`validate_args` |
+| `tests/test_moe_head.py` | 已提交（`9675eb7`；默认测试随 `c64e8cc`；teacher 采样断言在收尾工作树） | **19** 个测试函数（见 §3.1） |
 | `scripts/run_moe_head_ablation.sh` | 已提交（`9675eb7`） | 配对启动器；报告含 `Select rate`/`FG share` 列与修正后的 `Alpha Max Share` 说明 |
-| `scripts/smoke_moe_head.py` | 写记录时未跟踪 | A–F 六组冒烟（不训练） |
-| `scripts/analyze_moe_routing.py` | 写记录时未跟踪 | 事后路由探针（`routing.json`/`routing.md`/`alpha_maps.npz`/PNG） |
-| `tests/test_moe_probe.py` | 写记录时未跟踪 | 9 个探针/区域/相关性/检查点回退测试 |
-| `docs/MOE_HEAD_EXPERIMENT_DESIGN.md`、`docs/MOE_HEAD_EXPERIMENT_RECORD.md` | 本次新增 | 设计（预注册）与本记录 |
-| `README.md` | 修改中（lead） | 研究列表/工作流入口（不在本文档改动范围） |
-| `docs/research_guide_zh.md` | 已提交/由 lead 维护 | 实验手册 MoE 入口（不在本文档改动范围） |
+| `scripts/smoke_moe_head.py` | 未跟踪（收尾提交待入库） | A–F 六组冒烟（不训练） |
+| `scripts/analyze_moe_routing.py` | 未跟踪（收尾提交待入库） | 事后路由探针（`routing.json`/`routing.md`/`alpha_maps.npz`/PNG） |
+| `tests/test_moe_probe.py` | 未跟踪（收尾提交待入库） | **9** 个探针/区域/相关性/检查点回退测试 |
+| `docs/MOE_HEAD_EXPERIMENT_DESIGN.md`、`docs/MOE_HEAD_EXPERIMENT_RECORD.md` | 本次新增（收尾提交待入库） | 设计（预注册）与本记录 |
+| `README.md` | 修改中（lead） | 研究列表/工作流入口（本次不改） |
+| `docs/research_guide_zh.md` | 已提交/由 lead 维护 | 实验手册 MoE 入口（本次不改） |
 
-本记录涉及但不改动：`utils/semi_runner.py`（共享训练循环 hooks 由并发 SCD/集成工作提交；MoE 入口只依赖既有 `make_model_fn`/`epoch_metrics_fn`/`config_fn` 等 hooks）、`models/model.py` 等 SCD 文件。
+本记录涉及但不改动：`utils/semi_runner.py`（共享训练循环 hooks；MoE 入口只依赖既有 `make_model_fn`/`epoch_metrics_fn`/`config_fn` 等 hooks）、`models/model.py`、`semi/FixMatchSCD.py`、`tests/test_scd_head.py` 等 SCD 文件。
 
 ## 3. 实际执行的检查与观测结果
 
@@ -47,12 +48,12 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 /home/hongyu/miniconda3/envs/ecai/bin/
     -m pytest -q tests/test_moe_head.py tests/test_moe_probe.py
 ```
 
-- docs 在 2026-12-15 约 18:17 UTC 实测：**28 passed in 50.85s**。当时服务器 `tests/test_moe_head.py` 有 19 个测试函数（含新增的 `test_default_classifier_is_one_pointwise_conv`），`tests/test_moe_probe.py` 有 9 个。
-- 计数说明：lead 早先报告 **18 passed**（`tests/test_moe_head.py`）与 **9 passed**（探针）；docs 实测时服务器已多一个默认分类头测试（19 个），故两文件合计 28。本地镜像当时仍为 18 个 head 测试（未同步）。最终提交后以服务器重跑为准；本文不把 18/19 的差异当作结论，只记录观测。
-- lead 报告：GPU 环境下的 MoE 头测试 18 passed（写记录时未取得该次日志；docs 的实测为 CPU 28 passed 含探针）。
-- 覆盖内容：数学/参考实现、初始化并行与 RNG 状态（11 种组合）、初始 logit 方差匹配、门控变体与校验、辅助损失值与梯度（含均匀点零梯度）、诊断/CSV/summary/checkpoint、H0 接受率、自动端到端（纯臂与辅助 fast 步）、CLI 默认/别名/校验、参数计数、默认分类头（单 `Conv3d`）；探针侧覆盖 6 邻域区域掩码、rank/相关、已知 handset 路由、零假设、随机门控、合成区域划分、检查点 `moe_config` 重建、无 `moe_config` 的 CLI 回退、随机初始化头参数。
+- **最终：28 passed in 50.85s**（docs 实测，约 18:13–18:14 UTC；`tests/test_moe_head.py` **19** 个 + `tests/test_moe_probe.py` **9** 个）。服务器当时 19 个 head 测试含 `test_default_classifier_is_one_pointwise_conv`；lead 早先报告的 18 是新增该默认头测试之前的计数，本地镜像当时也仍为 18。
+- teacher 采样修复后该次运行包含更新后的断言（`teacher_voxels == 8*8*8`）；lead/verifier 确认修复后 28 passed。
+- lead 另行报告：GPU 环境下的 MoE 头测试通过（该次日志 docs 未直接采集；上述 28 passed 为 CPU 实测，含探针）。
+- 覆盖：数学/参考实现、初始化并行与 RNG 状态（11 种组合）、初始 logit 方差匹配、门控变体与校验、辅助损失值与梯度（含均匀点零梯度）、诊断/CSV/summary/checkpoint、H0 接受率、端到端（纯臂与辅助 fast 步）、CLI 默认/别名/校验、参数计数、默认分类头（单 `Conv3d`）；探针侧覆盖 6 邻域区域掩码、rank/相关、已知 handset 路由、零假设、随机门控、合成区域划分、检查点 `moe_config` 重建、无 `moe_config` 的 CLI 回退、随机初始化头参数。
 
-### 3.2 启动器检查（docs 于约 18:25 UTC 复核 + launcher/lead 报告）
+### 3.2 启动器检查（docs 于约 18:14 UTC 复核 + launcher/lead 报告）
 
 ```bash
 cd /home/hongyu/OpenSSSS4MI
@@ -63,17 +64,17 @@ bash scripts/run_moe_head_ablation.sh --python /home/hongyu/miniconda3/envs/ecai
     --gpus 0 --dry-run --arms H0,H1,H2,H3,H4,H5,H4_K2,H4_K8,H4_T05,H4_T2,H4_GH16,H4_GSAMPLE,H4_GROUPED,H4_UNIT,H4_DIV,H4_BAL,H4_DIVBAL
 ```
 
-- `bash -n` 通过；默认 dry-run 输出 `Arms x seeds: H0 H1 H2 H3 H4 x 2026 (5 runs)`，5 行 `[DRY-RUN]`（GPU 0）；17 臂 dry-run 输出 17 行 `[DRY-RUN]`。
-- H5 的命令行（dry-run 实际输出）：`... --head adaptive --paradigm ema_teacher --div_weight 0.05 --balance_weight 0.01 --protocol fast --loss_u_weight 1.0 --seed 2026 --device cuda:0 --exp FixMatchMoE_H5_FLARE10_seed2026 --checkpoint_path ./checkpoints/MoE_Head --summary_file ./checkpoints/MoE_Head/summaries/FixMatchMoE_H5_FLARE10_seed2026.json`；H5 权重为 `0.05`/`0.01`。
+- `bash -n` 通过；默认 dry-run 输出 `Arms x seeds: H0 H1 H2 H3 H4 x 2026 (5 runs)`、5 行 `[DRY-RUN]`（GPU 0）；17 臂 dry-run 输出 17 行 `[DRY-RUN]`。
+- H5 的 dry-run 命令行：`... --head adaptive --paradigm ema_teacher --div_weight 0.05 --balance_weight 0.01 --protocol fast --loss_u_weight 1.0 --seed 2026 --device cuda:0 --exp FixMatchMoE_H5_FLARE10_seed2026 --checkpoint_path ./checkpoints/MoE_Head --summary_file ./checkpoints/MoE_Head/summaries/FixMatchMoE_H5_FLARE10_seed2026.json`。
 - launcher 队友与 lead 另行验证：全部 17 臂命令能被 `semi/FixMatchMoE.py` 的 parser/`validate_args` 接受；跳过已完成、`--dry-run`、报告生成与 `PARTIAL`/`MISSING` 逻辑用假 summary 跑通；`H5`/`H4_DIV`/`H4_BAL`/`H4_DIVBAL` 在 `--protocol reference` 下被拒绝。
-- 启动器报告文字：`Alpha Max Share` 已按 `MoEStats` 定义修正为"largest marginal mean alpha_k over sampled voxels (>= 1/K; not the mean per-voxel max)"；H0 的 `Select rate`/`FG share` 正常输出、alpha/头间列为 `-`。
+- 报告文字：`Alpha Max Share` 已修正为最大边际均值口径（"largest marginal mean alpha_k over sampled voxels (>= 1/K; not the mean per-voxel max)"）；H0 的 `Select rate`/`FG share` 正常输出、alpha/头间列为 `-`。
 
 ### 3.3 冒烟运行
 
-- **快速 dry validation（不作为记录数据来源）**：`CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 python scripts/smoke_moe_head.py --quick --with-data --with-probe --out results/moe_head_smoke_quick`，89.8s；输出 `smoke.json`/`smoke.md` 与 `probes/`。用于在完整运行前核对脚本、字段与探针 F 组。
-- **完整冒烟（记录数据来源）**：`CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 python scripts/smoke_moe_head.py --with-data --with-probe --out results/moe_head_smoke`，约 150.2s，完成于 2026-12-15T18:09:50Z；seeds：synthetic `2026–2030`（5）、real `2026–2028`（3）、gate 3、aux/trajectory 2、diversity 3。输出 `results/moe_head_smoke/smoke.json`（约 461 KB）、`smoke.md`（约 30.8 KB）与 `probes/`（`routing.json`/`routing.md`/`alpha_maps.npz`/PNG 等；无 `smoke_notes.md`）。
-- 写记录时，probe-smoke 正在重跑完整冒烟（仅修正推荐文案；数据表不变），并准备把结果复制到本地 `C:\Users\16025\PythonProjects\QTrading\moe_smoke_results\` 与服务器 `results/moe_head_smoke/`；本文件数字取自 lead 转发的完整运行结果与 `smoke.json` 对应字段，若重跑后某项有差异以 `results/moe_head_smoke/smoke.md` 为准。
-- 没有运行任何完整训练（75 epoch）。冒烟中的短轨迹（D2，15 步、仅分类头、固定特征、无无标签损失）只是局部机制探测，不是训练结果。
+- **快速 dry validation（不作为记录数据来源）**：`CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 python scripts/smoke_moe_head.py --quick --with-data --with-probe --out results/moe_head_smoke_quick`，89.8s；用于完整运行前核对脚本/字段/探针 F 组。
+- **完整冒烟（记录数据来源）**：`CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 python scripts/smoke_moe_head.py --with-data --with-probe --out results/moe_head_smoke`；首轮约 150.2s，18:09:50Z 完成；推荐文案修正后重跑，**18:13 UTC** 落盘（数据表不变）。seeds：synthetic `2026–2030`（5）、real `2026–2028`（3）、gate 3、aux/trajectory 2、diversity 3。输出 `results/moe_head_smoke/smoke.json`（**467,607 B**）、`smoke.md`（**32,384 B**）与 `probes/`（`routing.json`/`routing.md`/`alpha_maps.npz`/PNG 等；**无 `smoke_notes.md`**）。
+- 本文件数字取自最终 `results/moe_head_smoke/smoke.md`/`smoke.json`（18:13 UTC）；`moe_smoke_results/` 本地副本由 probe-smoke/lead 负责复制，写记录时尚未到达。
+- **没有运行任何完整训练（75 epoch）**。冒烟中的短轨迹（D2：30 步、仅分类头、固定特征、无无标签损失）只是局部机制探测，不是训练结果。
 
 ## 4. 冒烟结果
 
@@ -95,92 +96,95 @@ bash scripts/run_moe_head_ablation.sh --python /home/hongyu/miniconda3/envs/ecai
 | `H4_GH16` | `adaptive` | `--gate_hidden 16` | 1,292 | 5,885,308 | 0.000220 |
 | `H4_T05`/`H4_T2`/`H4_GSAMPLE`/`H4_UNIT`/`H4_DIV`/`H4_BAL`/`H4_DIVBAL` | `adaptive` | 见臂表 | 1,020 | 5,885,036 | 0.000173 |
 
-- 主臂期望值（`single 238, avg 952, concat 1750, split 280, adaptive 1020, adaptive grouped 348, avg grouped 280, concat grouped 1078`）全部匹配并标记 verified；所有臂的 head/total 参数与公式一致。全模型 5,884,254–5,886,056（约 5.88M）；head share 0.0040%–0.0347%（H4_K8 最大），因此性能差异不能解释为参数量增加。`H1_UNIT`/`H2_UNIT`/`H3_UNIT`/`H4_UNIT` 与对应 variance 臂参数量相同；`H1_GROUPED_UNIT`/`H2_GROUPED_UNIT`/`H4_GROUPED_UNIT` 亦然。
+- 主臂期望值（`single 238, avg 952, concat 1750, split 280, adaptive 1020, adaptive grouped 348, avg grouped 280, concat grouped 1078`）全部匹配并标记 verified。全模型 5,884,254–5,886,056（约 5.88M）；head share 0.0040%–0.0347%（H4_K8 最大），性能差异不能解释为参数量增加。`H1_UNIT`/`H2_UNIT`/`H3_UNIT`/`H4_UNIT` 与对应 variance 臂参数量相同；`H1_GROUPED_UNIT`/`H2_GROUPED_UNIT`/`H4_GROUPED_UNIT` 亦然。
 
 ### B. 初始化 logit 统计（未训练；真实 FLARE10 批次 = `train_l` 第一例，确定性 `[64,128,128]` crop，GT 前景 0.1280；特征捕获校验 max|feature diff| = 0、max|logit diff| = 0）
 
-完整运行（real 3 seeds、synth 5 seeds）的关键数值：
+完整运行（real 3 seeds、synth 5 seeds）均值±标准差：
 
-- **真实批次**：H0 logit std `1.0040 ± 0.0618`；H1/H2/H4 `0.9776 ± 0.0742`（/H0 = 0.974）；H3/H4_GROUPED `1.0149`（1.011）；H4_UNIT `0.4888`（0.487）；H4_K2 `1.0265`（约 1.022）；H4_K8 `1.0123`（约 1.008）。
-- **合成 iid 16 通道特征**：H0 `1.4298`；H1/H2/H4 `1.3928`（0.974）；H3/H4_GROUPED `1.4306`（1.001）。
-- 读法：variance 尺度的全通道臂（H1/H2/H4）与基线在平均意义上接近（真实批次 0.974、合成 0.974）；分组臂（H3/H4_GROUPED）也接近（1.011/1.001）；`unit` 把全通道 avg/adaptive 的初始 logit std 降到约 1/2（0.487），grouped unit 约 1/4（快速运行示例 0.240），`split` 在两尺度下均保持基线量级（0.962–1.011）。H1/H2/H4 与 H3/H4_GROUPED 的数值分别相同，符合 §3.2/§3.3 的构造。
-- 初始置信度/接受率：未训练头在 0.95 阈值下接受率极低（快速运行单 seed 示例：真实批次 H0 acc@0.95 = 0.0011、H1/H4 = 0.0007、H4_UNIT = 0、H3 = 0.0005；合成特征约 0.0002–0.0008），`unit` 臂更低。这是初始化行为，不是训练后的入选率；设计中的方差保持动机正来自此。
+- **真实批次**：H0 `1.0040 ± 0.0618`（/H0 1.000，mean max conf 0.2435±0.0173，acc@0.95 0.00058±0.00046）；H1/H2/H4/H5 `0.9776 ± 0.0742`（0.974，conf 0.2416±0.0314，acc@0.95 0.00045±0.00025）；H3/H4_GROUPED `1.0149`（1.011）；H4_UNIT `0.4888`（0.487）；H4_K2 `1.0265`（约 1.022）；H4_K8 `1.0123`（约 1.008）。
+- **合成 iid 16 通道特征**：H0 `1.4298 ± 0.1017`（conf 0.3604±0.0211，acc@0.95 0.00051±0.00068）；H1/H2/H4/H5 `1.3928 ± 0.0637`（0.974）；H3/H4_GROUPED `1.4306 ± 0.1021`（1.001）。
+- 单头 seed 范围：合成 logit std 1.2579–1.5302、acc@0.95 0.00000–0.00171；真实 0.9675–1.0753、acc@0.95 0.00020–0.00109——单头自身的初始尺度随 seed 波动，佐证“方差匹配是分布级期望”。
+- 读法：variance 全通道臂 H1/H2/H4/H5 的初始 logit 完全相同（0.974/0.974）；分组臂 H3/H4_GROUPED 接近基线（1.011/1.001）；`unit` 使全通道 avg/adaptive 降至约 1/2（0.487；grouped 约 1/4，推荐表记 0.253），`split` 在两尺度下均保持基线量级。初始 `unit` 臂在 0.95 下接受率更低。
+- 初始接受率极低（真实 H0/H1 约 0.0005、合成约 0.0005；`unit` 更低甚至为 0），这是未训练初始化的行为，不是训练后的入选率；方差保持动机正来自此。
 
-### C. 门控初始化扫描（adaptive K=4；真实特征子采样 `[1,16,32,64,64]`）
+### C. 门控初始化扫描（adaptive K=4；真实特征子采样 `[1,16,32,64,64]`；gate seeds 3）
 
-完整运行（gate seeds 3）结论：
+| `gate_init_std` | alpha mean | entropy | max abs dev | gate norm | gate grad norm | main grad norm | gate/main |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 0.00 | 0.250×4 | 1.3863 | 0.0000 | 0.0000 | 0.4290 | 0.8784 | 0.4806 |
+| 0.01 | 0.248, 0.248, 0.254, 0.250 | 1.3859 | 0.0847 | 0.0865 | 0.4233 | 0.8735 | 0.4790 |
+| 0.05 | 0.239, 0.240, 0.272, 0.249 | 1.3763 | 0.4479 | 0.4325 | 0.4870 | 0.9130 | 0.5238 |
+| 0.10 | 0.229, 0.229, 0.295, 0.247 | 1.3492 | 0.6765 | 0.8650 | 0.5497 | 0.9713 | 0.5493 |
+| 0.35 | 0.199, 0.187, 0.374, 0.241 | 1.1418 | 0.7500 | 3.0275 | 0.3058 | 0.9681 | 0.3226 |
 
-- `gate_init_std=0`：`α ≡ 1/K` **精确均匀**（max|α−1/K| = 0、entropy = ln4 = 1.3863、`alpha_std_mean` 0、`gate_w_norm` 0）；此时门控在 CE+Dice 下仍有**非零梯度**（gate grad norm ≈ 0.28；快速单 seed 示例 gate/main grad ≈ 0.35），因为各专家 logits 不同使 `∂L/∂α_k` 不同。→ 选择 `gate_init_std=0`。
-- `gate_init_std>0`（0.01/0.05/0.1/0.35）：初始化时 `α` 即非均匀，entropy 随 std 下降、max|α−1/K| 上升；0.35 时部分体素接近 one-hot（快速单 seed：entropy 1.185、max dev 0.75、gate norm 3.02；0.05/0.1 时 entropy 1.379/1.359、max dev 0.42/0.67）。→ 默认 0，避免在 step 0 引入随机路由。
-- `gate_scope=sample`、`gate_temp`、`gate_hidden` 在 `gate_init_std=0` 时初始 `α` 也为均匀（快速运行 B 表中 H4_T05/T2/GSAMPLE/GH16 与 H4 相同）。
+- `gate_init_std=0`：`α ≡ 1/K` **精确均匀**（max|α−1/K| = 0、entropy = ln4 = 1.3863、`gate_w_norm` 0）；门控在 CE+Dice 下仍有**显著非零梯度**（gate grad norm `0.4290 ± 0.1548`，约头梯度的 48%；gate bias grad 0.144；快速单 seed 示例 0.285，量级一致），因为各专家 logits 不同使 `∂L/∂α_k` 不同。→ 选择 `gate_init_std=0`。
+- >0 时初始化 `α` 即非均匀：0.01 已偏离（max dev 0.085），0.05/0.1/0.35 的 max dev 0.448/0.677/0.750，0.35 时部分体素接近 one-hot（entropy 1.142、gate norm 3.03）。→ 默认 0，避免 step 0 随机路由。
+- `gate_scope=sample`、`gate_temp`、`gate_hidden` 在 `gate_init_std=0` 时初始 `α` 同样均匀（B 表中 H4_T05/T2/GSAMPLE/GH16 与 H4 相同）。
 
-### D. 辅助损失量级与短轨迹
+### D. 辅助损失量级与短轨迹（full 运行；`ratio_*` = ‖∇aux‖/‖∇main(CE+Dice)‖，同一分类头参数）
 
-- **均匀初始化**（`gate_init_std=0`）：`L_balance = 0` 且对门控/专家梯度为 **0**；`L_entropy = ln4 = 1.3863` 且对门控/专家梯度为 **0**；`L_div ≈ 0.00595`（随机头），对专家有非零梯度，对门控无梯度（`L_div` 不依赖门控）。`div` 权重 0.01/0.05/0.1/0.5 对主损失的梯度比（全部参数）约 0.0002/0.0010/0.0019/0.0097（即 0.05 约 0.1%）。
-- **非均匀门控**（`gate_init_std=0.1`，alpha std ≈ 0.06）：`balance` 权重 0.01/0.05/0.1/0.5 对 experts 的梯度比约 0.0032/0.016/0.032/0.160，对 gate 为 0（均衡项对 alpha 的梯度被 softmax 的零和约束消掉，只经特征/专家侧回传？实测 gate 侧为 0）；`entropy` 权重 0.01/0.05/0.1/0.5 对 experts 约 0.0033/0.0167/0.0335/0.167，对 gate 为 0；`div` 的比率与 `gate_init_std=0` 时基本相同（其梯度只走专家）。
-- **短轨迹**（D2：15 步 AdamW lr=0.1，仅分类头、固定真实特征批次、无无标签损失；完整运行 2 seeds）：
+- **均匀初始化**（`gate_init_std=0`）：`L_balance = 0`、`L_entropy = ln4 = 1.3863`，**对门控/专家梯度均为 0**（零梯度标志：`div=False, balance=True, entropy=True`）；`L_div = 0.00441 ± 0.00219`（随机头近似正交），对专家有非零梯度、对门控为 0（`L_div` 不依赖门控）。`div` 权重 0.01/0.05/0.1/0.5：全部参数梯度比 0.0002/0.0008/0.0016/0.0080、experts 0.0002/0.0009/0.0018/0.0091、gate 0（即 0.05 约主损失的 0.08%）。
+- **非均匀门控**（`gate_init_std=0.1`，alpha std ≈ 0.055）：`div` 比率同量级（0.05：all 0.0007、experts 0.0009、gate 0）。`balance`：`L_balance = 0.03547 ± 0.04195`；权重 0.01/0.05/0.1/0.5 的 gate 梯度比 0.0046/0.0231/0.0462/0.2310、全部参数 0.0029/0.0143/0.0286/0.1432、**experts 0**（balance 只依赖 alpha/gate/特征，不经专家权重）；0.01 约为 gate 梯度的 0.46%、总头梯度的 0.29%。`entropy`：`L_ent = 1.33965 ± 0.02727`；权重 0.01/0.05/0.1/0.5 的 gate 梯度比 0.0035/0.0175/0.0350/0.1751、全部参数 0.0020/0.0102/0.0205/0.1025、experts 0；0.01 约为 gate 梯度的 0.35%。
+- **短轨迹 D2**（**30 步** AdamW lr=0.1，仅分类头、固定真实特征批次、无无标签损失；2 seeds）：
 
-| 配置 | main loss | aux loss | div | balance | alpha entropy | max share | wcos mean | wcos max |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `H4_pure` | 0.6897 | 0 | — | 1.1466 | 0.5565 | — | 0.6541 | — |
-| `H5`（div 0.05 + bal 0.01） | 0.6908 | — | — | 0.6422 | 0.7795 | — | 0.3008 | — |
-| `div 0.1` | — | — | — | — | — | — | 0.1316 | — |
-| `div 0.5` | — | — | — | — | — | — | -0.0269 | — |
-| `bal 0.05` | — | — | — | 0.1893 | — | — | — | — |
-| `ent 0.01` | — | — | — | — | 0.4581 | — | — | — |
-| `H5 + ent 0.01` | — | — | — | — | 0.6836 | — | — | — |
+| 配置 | main loss | div | balance | alpha entropy | max share | wcos mean | wcos max |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `H4_pure` | 0.6897 ± 0.0005 | 0.4350 | 1.1466 | 0.5565 | 0.6590 | 0.6541 | 0.7458 |
+| `H5`（div 0.05 + bal 0.01） | 0.6908 ± 0.0026 | 0.1062 | 0.6422 | 0.7795 | 0.5178 | 0.3008 | 0.4214 |
+| `div 0.1` | 0.6889 | 0.0265 | 1.0312 | 0.6106 | 0.6296 | 0.1316 | 0.2368 |
+| `div 0.5` | 0.6892 | 0.0011 | 0.9387 | 0.6604 | 0.6099 | -0.0269 | 0.0018 |
+| `bal 0.05` | 0.6986 | 0.4623 | 0.1893 | 0.9808 | 0.3503 | 0.6743 | 0.7603 |
+| `ent 0.01` | 0.6901 | 0.4365 | 1.3346 | 0.4581 | 0.7073 | 0.6553 | 0.7469 |
+| `H5 + ent 0.01` | 0.6906 | 0.1062 | 0.7852 | 0.6836 | 0.5635 | 0.3010 | 0.4155 |
 
-（`—` 表示本记录未取该列；完整表见 `results/moe_head_smoke/smoke.md` 的 D2 节。初始状态：div ≈0.005、wcos ≈0、balance 0、entropy = ln4。轨迹显示 H5 使 wcos 从 0.65 降到 0.30、balance 从 1.15 降到 0.64，主损失几乎不变；div 0.1/0.5 使头更正交；bal 0.05 使边际接近均衡；ent 0.01 使路由更尖锐。）
+初始状态：`L_div=0.0044 ± 0.0022`、wcos≈0、balance=0、entropy=ln4。轨迹：H4 pure 把头拉向对齐（wcos 0.654）、边际失衡（1.147）、路由较尖锐（entropy 0.556），主损失 0.6897；H5 使 wcos 0.301（低 54%）、balance 0.642（低 44%）、entropy 0.780，主损失 0.6908（几乎不变）。`div 0.1/0.5` 更强（wcos 0.132/-0.027）；`bal 0.05` 使 balance 降到 0.189；`ent 0.01` 使 entropy 降到 0.458；`H5+ent` entropy 0.684。
 
-### E. 初始头多样性与梯度可达
+### E. 初始头多样性（iid 特征，K≥2；3 seeds）与梯度可达
 
-- 随机初始化（iid 特征）：H1/H2/H4/H5 的 `wcos_mean ≈ -0.006`、`wcos_max ≈ 0.07–0.12`、logit corr ≈ -0.006、argmax 一致率 ≈ 0.07（接近 1/14 随机水平）；H3/H4_GROUPED 略高（wcos mean ≈ 0.024、max ≈ 0.24、logit corr ≈ 0.000、agree ≈ 0.06）；H4_K2 wcos ≈ 0.073；H4_K8 wcos ≈ -0.008。随机头初始已经"不同"，但这只是初始化，不是分工证据（设计 §4.4）。
-- 梯度可达（单次 CE 反传，真实特征）：每个专家的权重与偏置、H2 的组合器、H4/H4_GROUPED 的门控权重与偏置均有非零梯度；均匀 `alpha` 下全通道各专家梯度范数相同（H4 gate w grad ≈ 0.542、b ≈ 0.183；H4_GROUPED gate ≈ 0.862/0.263；H2 combiner ≈ 3.92），没有专家在门控分化前被"饿死"。
+- 初始多样性：H1/H2/H4/H5（及 H*_UNIT、H4_T05/T2/GSAMPLE/GH16）：`wcos_mean ≈ -0.003 ± 0.009`、`wcos_max ≈ 0.079 ± 0.016`、logit corr mean ≈ -0.003、argmax 一致率 ≈ 0.071（接近 1/14 随机水平）、logit std 1.442 ± 0.015。H3/H4_GROUPED 等分组臂：`wcos_mean ≈ 0.043 ± 0.028`、`wcos_max ≈ 0.238 ± 0.016`、logit corr ≈ 0.001、agree ≈ 0.065、logit std 0.735 ± 0.022。H4_K2：wcos 0.046；H4_K8：wcos -0.005、max 0.131。随机头初始已“不同”，但这只是初始化，不是分工证据（设计 §4.4）。
+- 梯度可达（单次 CE 反传，真实特征）：每个专家的权重/偏置、H2 组合器、H4/H4_GROUPED 的门控权重/偏置均有非零梯度；均匀 `alpha` 下全通道各专家梯度范数相同（H4 gate w grad ≈0.542、b≈0.183；H4_GROUPED gate ≈0.862/0.263；H2 combiner ≈4.21），没有专家在门控分化前被“饿死”。
 
 ### F. 探针校验（`scripts/analyze_moe_routing.py`，`--with-probe`，5 个 case 全部 `checks all pass`）
 
-| case | gate mode | alpha mean | entropy | max dev | shuffle delta | gate norm | boundary argmax | corr(a0,grad) | corr(a1,mean) | corr(a2,std) |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `synth_null_iid` | init/zero | 0.250×4 | 1.3863 | 0.0000 | 0.00000 | 0.0000 | 0 | — | — | — |
-| `synth_known_handset` | handset | 0.266, 0.237, 0.257, 0.240 | 1.1847 | 0.7386 | 0.15091 | 6.0000 | 0（内部 argmax = 头 1，局部均值；头 3 次之） | 0.405 | 0.628 | 0.378 |
-| `synth_random_gate` | random | 0.245, 0.273, 0.240, 0.242 | 1.2125 | 0.6989 | 0.16098 | 2.7852 | 0 | — | — | — |
-| `data_null` | init/zero | 0.250×4 | 1.3863 | 0.0000 | 0.00000 | 0.0000 | 0 | — | — | — |
-| `data_random_gate` | random | 0.333, 0.165, 0.353, 0.149 | 1.1917 | 0.7499 | 0.13276 | 2.7852 | 2 | — | — | — |
+| case | gate mode | alpha mean | entropy | max dev | shuffle delta | gate norm | boundary argmax | interior argmax | corr(a0,grad) | corr(a1,mean) | corr(a2,std) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `synth_null_iid` | init/zero | 0.250×4 | 1.3863 | 0.0000 | 0.00000 | 0.0000 | 0 | 0 | — | — | — |
+| `synth_known_handset` | handset | 0.266, 0.237, 0.257, 0.240 | 1.1847 | 0.7386 | 0.15091 | 6.0000 | 0 | 1 | 0.405 | 0.628 | 0.378 |
+| `synth_random_gate` | random | 0.245, 0.273, 0.240, 0.242 | 1.2125 | 0.6989 | 0.16098 | 2.7852 | 0 | 0 | 0.770 | -0.635 | 0.074 |
+| `data_null` | init/zero | 0.250×4 | 1.3863 | 0.0000 | 0.00000 | 0.0000 | 0 | 0 | — | — | — |
+| `data_random_gate` | random | 0.333, 0.165, 0.353, 0.149 | 1.1917 | 0.7499 | 0.13276 | 2.7852 | 2 | 2 | -0.194 | 0.049 | 0.125 |
 
-- 零假设（`synth_null_iid`、`data_null`）：`α` 均匀、shuffle delta 0、gate norm 0、头相关 ≈0，探针正确报告"无路由"。
-- 已知模式（`synth_known_handset`：椭球 GT + 带纹理亮前景；门控头 0/1/2/3 分别读梯度/局部均值/局部 std/前景）：`synth` 上边界处 argmax 为头 0（梯度），内部 argmax 为头 1（局部均值；头 3 次之），`corr(a0,grad)=0.405`、`corr(a1,mean)=0.628`、`corr(a2,std)=0.378`，shuffle 0.15091、gate norm 6.0 → 探针能恢复已知的边界/上下文/纹理结构。
-- 随机非零门控（`synth_random_gate`、`data_random_gate`）：shuffle delta 0.13–0.16、gate norm 2.79、真实数据上边界 argmax 由头 2 变头 2 等，说明探针能看见输入相关的非零门控；`data_random_gate` 的 `alpha` 分布不均匀（0.333/0.165/0.353/0.149）。
+- 零假设（`synth_null_iid`、`data_null`）：`α` 均匀、shuffle delta 0、gate norm 0、头相关 ≈0、边界/内部 argmax 均为 0；探针正确报告“无路由”。
+- 已知模式（`synth_known_handset`：椭球 GT + 带纹理亮前景；门控头 0/1/2/3 分别读梯度/局部均值/局部 std/前景掩码）：**边界 argmax=头 0（梯度）；内部 argmax=头 1（局部均值），头 3 次之；边界处纹理/边缘由头 2 响应**（3×3×3 局部 std 代理也对器官边缘有响应）；`corr(a0,grad)=0.405`、`corr(a1,mean)=0.628`、`corr(a2,std)=0.378`、shuffle 0.15091、gate norm 6.0。相关为**跨 patch 汇总的体素级** Pearson/Spearman（同一 patch 内体素不独立，仅作描述性/方向性证据，不作显著性推断）。
+- 随机非零门控（`synth_random_gate`、`data_random_gate`）：shuffle delta 0.13–0.16、gate norm 2.79；`data_random_gate` 的 `alpha` 分布不均匀（0.333/0.165/0.353/0.149），边界与内部 argmax 均为头 2，说明探针能看见输入相关的非零门控。
 - 探针在**训练后的检查点**上尚未运行（无完整训练）；`--random`/合成/真实批次上的校验只证明探针有检出能力，不等于训练后存在分工。
 
-### 冒烟给出的默认值建议（lead/probe-smoke 汇总）
-
-`head_scale=variance`；`gate_init_std=0.0`；纯臂三项 aux 权重 0；**H5 = adaptive + `div_weight=0.05` + `balance_weight=0.01` + `gate_entropy_weight=0.0`**；`H5 == H4_DIVBAL`；`gate_entropy_weight` 默认 0（仅作为可选机制臂，通过 `-- EXTRA_ARGS` 开启）。
-
-## 5. 默认值决策（据冒烟结果）
+## 5. 默认值决策（据 full 冒烟结果；已冻结）
 
 | 参数 | 取值 | 依据（实测） |
 |---|---|---|
-| `head_scale` | `variance` | variance 臂初始 logit std 贴近单头基线（真实 0.974、合成 0.974；分组 1.011/1.001）；`unit` 把全通道 avg/adaptive 降到约 0.49（grouped 约 0.24），初始置信度/接受率更低；`split` 在两模式下均保持基线量级 |
-| `gate_init_std` | `0.0` | 0 时 `α=1/K` 精确均匀且门控在 CE+Dice 下梯度非零（≈0.28），路由可由主损失学起；>0 在 step 0 即随机路由（0.35 时部分体素接近 one-hot），破坏"初始函数=固定平均"的对照 |
-| 纯臂 aux | 0 | `H0..H4` 与 `H4_*` 的 `div/balance/entropy` 全 0；只有 `H5`/`H4_DIV`/`H4_BAL`/`H4_DIVBAL` 打开 |
-| H5 `div_weight` | `0.05` | 初始 `L_div≈0.006`，对主损失梯度约 0.1%（弱正则）；轨迹中已显著降低 wcos（0.65→0.30），主损失基本不变；0.1/0.5 更强（wcos 0.13/-0.03）但不必要 |
-| H5 `balance_weight` | `0.01` | 均匀初始点 `L_balance=0` 且梯度为 0，不会干扰初期；非均匀点约 0.3% 主梯度（experts），轨迹使 balance 1.15→0.64；0.05 更强（→0.19），作为可选强平衡臂（不在默认臂表中） |
-| `gate_entropy_weight` | `0.0` | 均匀点梯度为 0；一旦门控移动，0.01 已明显尖锐化（entropy 0.56→0.46 单 seed 轨迹）并可能塌缩；默认关闭，仅作可选机制臂 |
+| `head_scale` | `variance` | 真实批次初始 logit std 相对 H0：H1/H4 variance 0.974、H1/H4 unit 0.487、H3 split 1.011；grouped adaptive variance 1.011 / unit 0.253；合成 H1 0.974、H3 1.001。`unit` 把 avg/adaptive 初始 std 降约 √K（grouped 约 K），初始置信度/接受率更低；`split` 两模式均方差保持 |
+| `gate_init_std` | `0.0` | 0 时 `α=1/K` 精确均匀（max dev 0）；均匀点门控 CE+Dice 梯度显著非零（0.429，约头梯度 48%），路由可由主损失学起；0.01 已随机（max dev 0.085），0.05/0.1/0.35 的 max dev 0.448/0.677/0.750 |
+| 纯臂 aux | 0 | `H0..H4` 与 `H4_*` 的 div/balance/entropy 全 0；仅 H5/H4_DIV/H4_BAL/H4_DIVBAL 打开 |
+| H5 `div_weight` | `0.05` | 初始 L_div 0.0044（随机头近正交），0.05 约主头梯度 0.08%；30 步轨迹 wcos 0.654→0.301、L_div 0.435→0.106、主损失 0.6897→0.6908；0.1/0.5 更强（wcos 0.132/-0.027）但不必要 |
+| H5 `balance_weight` | `0.01` | 均匀点 L_balance=0、梯度 0，不干扰初期；gate_init_std=0.1 时约 gate 梯度 0.46%/总头梯度 0.29%；轨迹 balance 1.147→0.642（低 44%）且不影响主损失；0.05 更强（→0.189），作为可选强平衡臂（不在默认臂表） |
+| `gate_entropy_weight` | `0.0` | 均匀点梯度为 0；0.01 约 gate 梯度 0.35%，轨迹 entropy 0.556→0.458（更尖锐，max share 0.659→0.707）并可能塌缩；默认关闭，仅作可选机制臂 |
 
-**结论：**启动脚本 H5/H4_DIV/H4_BAL/H4_DIVBAL 的 `0.05`/`0.01` 权重经冒烟确认，**无需修改**；`gate_entropy_weight` 保持 0。H5 权重在正式训练前冻结，后续若改即按新实验名处理。
+**结论**：启动脚本 H5/H4_DIV/H4_BAL/H4_DIVBAL 的 `0.05`/`0.01` 经 full 冒烟确认，**无需修改**；`gate_entropy_weight` 保持 0；H5 权重正式训练前冻结。
 
-## 6. 代码/文档不一致与注意事项
+## 6. 代码/文档一致性、修复与注意事项
 
-1. **`models/moe_head.py` 模块 docstring 第 19–21 行**写"unit 下 avg/adaptive 为基线的 `1/√K`、split 为 `√K`"；与实现/测试不符：`split` 的 `head_scale` 无影响，两种模式下初始 logit 方差都≈基线（冒烟：split/H3 比值 0.96–1.01），`full` 的 unit avg/adaptive 为 `1/√K`（0.49），`grouped` 的 unit avg/adaptive 为 `1/K`（0.24）。设计文档按实现/实测描述；建议后续修正 docstring（本次不改既有文件）。
-2. **`MOE_HEAD_IMPLEMENTATION_SPEC.md` §Arms** 写 `split` 为 `(1/√K)Σz_k`、`expert_prior` 节又写 `split = 1`；实现与测试采用后者（`split` 直接求和，`s=1`）。设计文档以代码为准。
-3. **`semi/FixMatchMoE.py` 头部注释**写 `concat` 的 `C` "initialised as mean"；实现为 `variance` 下 `full (1/√K)[I|…|I]`、`grouped [I|…|I]`、`unit (1/K)[I|…|I]`（`split` 直接求和）；属注释近似，非行为差异。
-4. **`Alpha Max Share` 口径**：`MoEStats` 定义为最大边际均值 `max_k mean_vox α_k`；启动器报告文字已由 task-7 修正并与之一致（不再使用"逐体素最大值的均值"）。`alpha_share_max/min` = 边际均值×K。
+1. **已修复**：`models/moe_head.py` 模块 docstring 原写“unit 下 split 为 √K”，已由 lead 修正为“full avg/adaptive ~1/√K、grouped ~1/K、split 两模式 factor 1”；`semi/FixMatchMoE.py` 头部 `concat` 初始化为 `(1/√K)[I|..|I]` 的注释也已修正。实现/测试/设计一致（split 两模式均≈基线，H3 比值 0.96–1.01）。
+2. **已修复（verifier 发现）**：`MoEStats` 教师 pending 采样原为 `sample=(slice(None), slice(None), *self.strides)`，只索引单个 `(2,4,4)` 体素（与代码注释“strided subsample”不符）；现改为逐维步长切片 `[slice(None,None,int(s)) for s in strides]`（每批约 1/32 体素）；测试断言 `teacher_voxels == 8*8*8`，28 passed。修复前无训练运行，无实验结果受影响；冒烟 B 的接受率是整批估计，不受影响。**SCD `HeadStats`（`semi/FixMatchSCD.py`）存在相同整数索引模式，本次未改**（避免触碰 SCD 工作），建议单独修复并复核 SCD 的教师接受率相关结果。
+3. **`MOE_HEAD_IMPLEMENTATION_SPEC.md` §Arms** 仍写 `split` 为 `(1/√K)Σz_k`，与实现/测试/设计（`split` 直接求和、`s=1`）不符；设计以代码为准；建议后续一并修正规格文档（未改既有文件）。
+4. **`Alpha Max Share` 口径**：`MoEStats` 定义为最大边际均值 `max_k mean_vox α_k`；启动器报告文字已由 task-7 修正并与之一致；`alpha_share_max/min` = 边际均值×K。
 5. **H0 诊断**：H0 也经 `MoEStats` 记录 `select_rate`/`select_fg_share`（CSV 仅 `epoch,select_rate,select_fg_share`；summary `last_select_rate`/`last_select_fg_share`；TB `epoch/select_rate`/`epoch/select_fg_share`）；没有 alpha/头间/aux/gate 指标。H4−H0 的接受率可比较。
 6. **H5 与 H4_DIVBAL 同配置**：命令行除 `--exp` 外相同；两者都跑时是同配置重复，不是独立证据，可用于估计该辅助配置的运行间波动（若同 GPU）。
-7. **默认 `--head`**：最终集成时由 `adaptive` 归一为 `single`（见 §1）；启动器显式传 `--head`，实验臂不变；`--head single` 时没有 gate/alpha/head 配置字段（探针在有 `moe_config` 时以 `moe_config` 为准，否则回退到 CLI 头参数）。
-8. **测试计数**：lead 报告 18（MoE 头）+ 9（探针）通过；docs 在 18:17 UTC 实测 28 passed（服务器当时 19 个 head 测试含默认头测试 + 9 个探针测试）；本地镜像当时为 18 个。合并/同步后以服务器重跑为准。
-9. **冒烟输出文件**：`smoke.json`、`smoke.md`、`probes/`（无 `smoke_notes.md`；设计 §12.1 已按此写）。`moe_smoke_results/` 本地副本在写记录时尚未到达，lead/probe-smoke 随后复制。
-10. **本地镜像滞后**：本地 git 仍在 `29fd0f1`，服务器已到 `9d1235d`；文档/文件以服务器工作树与当前提交为准。probe-smoke 的 smoke/probe 脚本与 `tests/test_moe_probe.py` 在写记录时未跟踪（服务器 `git status`），后续需提交。
+7. **默认 `--head`**：最终集成时由 `adaptive` 归一为 `single`（`c64e8cc`）；启动器显式传 `--head`，实验臂不变；`--head single` 时没有 gate/alpha/head 配置字段（探针在有 `moe_config` 时以 `moe_config` 为准，否则回退 CLI 头参数）。
+8. **测试计数**：最终 19（MoE 头，含 `test_default_classifier_is_one_pointwise_conv`）+ 9（探针）= 28 passed（修复后实测 50.85s）。lead 早先的 18 是新增默认头测试前；本地镜像当时 18。最终以服务器同步后重跑为准。
+9. **冒烟输出文件**：`smoke.json`、`smoke.md`、`probes/`；**无 `smoke_notes.md`**。`probes/` 的 `routing.json`/`routing.md`/`alpha_maps.npz`/PNG 是 F 组校验的产物；`moe_smoke_results/` 本地副本写记录时尚未到达。
+10. **本地镜像滞后**：本地 git 仍在 `29fd0f1`，服务器 HEAD `9d1235d`；文档/文件以服务器工作树与当前提交为准；`scripts/smoke_moe_head.py`、`scripts/analyze_moe_routing.py`、`tests/test_moe_probe.py`、docs 两文件待 lead 收尾提交。
 
 ## 7. 未运行项、计划命令与开放项
 
@@ -208,24 +212,26 @@ bash scripts/run_moe_head_ablation.sh --python "$PY" --seeds 2026,1024,2027 --ar
 
 - [ ] 完整训练（阶段 1–3），按设计 §9 判定；未运行前不报任何性能结论。
 - [ ] 训练后检查点探针：`scripts/analyze_moe_routing.py --checkpoint <run>/latest.pth --split val --limit <N> --out <dir>`；`ep*_m*_ema*.pth` 需显式给头参数。
-- [ ] H5/辅助权重已冻结为 `0.05`/`0.01`；若 verifier 要求不同，需先记录变更再跑。
-- [ ] 提交 `scripts/smoke_moe_head.py`、`scripts/analyze_moe_routing.py`、`tests/test_moe_probe.py`；同步本地镜像到服务器 HEAD；提交 `docs/MOE_HEAD_*`。
-- [ ] 修正 `models/moe_head.py` 模块 docstring 的 `split`/`grouped unit` 初始尺度说明（与实现对齐）；修正 `MOE_HEAD_IMPLEMENTATION_SPEC.md` 的 `split` 公式。
-- [ ] 把 `results/moe_head_smoke/` 复制到 `moe_smoke_results/` 并在本记录/设计引用最终 `smoke.md`（如与上述数字有差异以最终文件为准）。
-- [ ] 采集一次本研究的重复波动（`H0` 或 `H4` 在 seed 2026 的重复，或同 GPU 下 `H5` vs `H4_DIVBAL`）。
-- [ ] 测试计数与默认头归一化后的最终测试在同步后复核。
+- [ ] lead 收尾提交：`scripts/smoke_moe_head.py`、`scripts/analyze_moe_routing.py`、`tests/test_moe_probe.py`、`docs/MOE_HEAD_*`、以及工作树中的 `models/moe_head.py`/`semi/FixMatchMoE.py`/`tests/test_moe_head.py` 修复；同步本地镜像到服务器 HEAD。
+- [ ] `moe_smoke_results/` 本地副本（probe-smoke/lead）；若与 `results/moe_head_smoke/` 有差异以服务器最终 `smoke.md` 为准。
+- [ ] 单独修复 SCD `HeadStats` 的教师采样整数索引模式（本次未改，避免触碰 SCD 工作）并复核其接受率数值。
+- [ ] 采集一次本研究重复波动（`H0` 或 `H4` 在 seed 2026 的重复，或同 GPU 下 `H5` vs `H4_DIVBAL`）。
+- [ ] 修正规格文档 `MOE_HEAD_IMPLEMENTATION_SPEC.md` §Arms 的 `split` 公式（与实现对齐；本次未改既有文件）。
+- [ ] 最终同步后复核测试（28 passed）与 `.pth` 中 `moe_config`/`head` 字段。
 
 ## 8. 变更记录
 
 | 日期/时间（UTC） | 变更 | 说明 |
 |---|---|---|
-| 2026-12-15 约 17:00–18:00 | MoE 核心/入口/测试/启动器完成并提交（`9675eb7`）；教师接受率诊断加入 `MoEStats`；H0 也记录接受率 | 早期版本 H0 无接受率；后改为所有臂均记录 |
+| 2026-12-15 约 17:00–18:00 | MoE 核心/入口/测试/启动器完成并提交（`9675eb7`）；教师接受率诊断加入 `MoEStats`；H0 也记录接受率 | 早期 H0 无接受率；后改为所有臂均记录 |
 | 2026-12-15 约 18:00 | 启动器报告 `Alpha Max Share` 说明修正为边际均值口径；H5 `0.05/0.01` 维持 | 与 `MoEStats` 一致 |
 | 2026-12-15 18:05–18:06 | 快速冒烟 dry validation（89.8s，`--quick`，synthetic 2/real 1 seeds） | 仅用于脚本核对，不作记录数据来源 |
-| 2026-12-15 18:07–18:09:50 | 完整冒烟（150.2s；synthetic 5/real 3/gate 3/aux 2/diversity 3 seeds），F 组 5 case 全通过 | 数据来源；推荐文案修正后重跑（数据表不变） |
+| 2026-12-15 18:07–18:09:50 | 完整冒烟首轮（150.2s；synthetic 5/real 3/gate 3/aux 2/diversity 3 seeds），F 组 5 case 全通过 | 数据表来源 |
 | 2026-12-15 18:08 | 默认分类头归一：入口 `--head` 默认 `single`、`build_moe_model` 默认 `single`、`DEFAULT_HEAD='single'`；测试新增默认单 `Conv3d` 检查（`c64e8cc`） | 仅默认行为；臂定义不变；设计已更新 |
-| 2026-12-15 约 18:17 | docs 实测 `tests/test_moe_head.py tests/test_moe_probe.py`：28 passed in 50.85s | 服务器当时 19+9；同步后复核 |
-| 2026-12-15 约 18:25 | docs 复核 `bash -n` 与 `--dry-run`（默认 5 任务、17 臂 17 任务、H5 权重 0.05/0.01） | 见 §3.2 |
-| 2026-12-15/16 | 写入 `docs/MOE_HEAD_EXPERIMENT_DESIGN.md`（预注册）与本记录，并同步到服务器 `docs/` | 完整训练未运行 |
+| 2026-12-15 约 18:10–18:13 | 完整冒烟重跑（仅统一推荐文案；数据表不变；18:13 落盘 467,607 B / 32,384 B） | 最终记录数字来源 |
+| 2026-12-15 约 18:12–18:14 | verifier 发现 `MoEStats` 教师 pending 采样只索引单个体素；改为逐维步长切片；测试断言 `teacher_voxels=8*8*8`；**28 passed** | 无训练运行，无结果受影响；SCD `HeadStats` 同模式未改 |
+| 2026-12-15 约 18:13–18:14 | docs 实测 `tests/test_moe_head.py tests/test_moe_probe.py`：**28 passed in 50.85s**；复核 `bash -n` 与 `--dry-run`（默认 5 任务、17 臂 17 任务、H5 权重 0.05/0.01） | 见 §3.1/§3.2 |
+| 2026-12-15 约 18:14 | lead 修正 `models/moe_head.py` 模块 docstring（unit/split 尺度）与 `semi/FixMatchMoE.py` 的 concat 初始化注释 | 与实现/设计对齐 |
+| 2026-12-15 约 18:14 | 写入 `docs/MOE_HEAD_EXPERIMENT_DESIGN.md`（预注册）与本记录并同步到服务器 `docs/`；后续按 lead 反馈更新并用最终 full 冒烟数字修正 | 完整训练未运行 |
 
-（后续变更按设计 §11 追加：日期、原配置、原因、影响的对比与结论；已有运行不删除、不覆盖。）
+（后续变更按设计 §11 追加：日期、原配置、原因、影响的对比与结论；已有运行不删除、不覆盖。收尾提交完成后应在 §1/§2 补记 commit 号。）
