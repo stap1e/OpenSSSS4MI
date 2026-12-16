@@ -111,7 +111,7 @@ Review the launchers' GPU selection, memory thresholds, NUMA binding and path as
 | **Foreground Erosion** | How do foreground predictions drift over time? | [probe](invest/probe_train_h5.py) · [metrics](invest/train_h5_metrics.py) |
 | **ThreshGuide** | Can organ-specific thresholds improve selection? | [training](semi/ThreshGuide.py) · [calibration](semi/thresholds.py) |
 | **Voxel Detox** | Which voxel-level updates should be suppressed? | [training](semi/FixMatch_detox.py) · [weighting](semi/experiments/common/voxel_detox.py) |
-| **LoopUNet** | What is the contribution of recurrence versus capacity? | [training](methods/LoopUNet.py) · [model](models/recurrent_unet_3d.py) |
+| **LoopUNet** | What is the contribution of recurrence versus capacity? | [training](methods/LoopUNet.py) · [model](models/recurrent_unet_3d.py) · [FLARE10 results](docs/loop_unet_flare10_results.md) |
 
 ### Classification head experiments
 
@@ -196,7 +196,9 @@ Compare confidence gates, disagreement weights, boundary clipping and far-backgr
 
 ![LoopUNet](docs/figures/loopunet.svg)
 
-Direct feature feedback reuses weights across passes; other variants use prediction feedback or bottleneck loops. Compare single-pass, shared and independently stacked networks at matched budgets. [Method notes](docs/loop_unet.md) · [supervised design](docs/recurrent_unet_supervised.md).
+Direct feature feedback reuses weights across passes; other variants use prediction feedback or bottleneck loops. Compare single-pass, shared and independently stacked networks at matched budgets. [Method notes](docs/loop_unet.md) · [supervised design](docs/recurrent_unet_supervised.md) · [FLARE10 results](docs/loop_unet_flare10_results.md).
+
+**FLARE10 update:** eight supervised runs are complete (R0, R2, R2U, R3, R3U, R4, R4U, R5U; seed 2026, 10 labeled / 20 validation cases, 75 epochs × 500 updates). R2 remains best at 76.319% last / 76.580% best mDice; the 5-block independent R5U reaches 75.366% / 76.133% at round 45 (+0.267 / +0.380 pp over R4U, -0.953 / -0.447 pp below R2, and both last-round paired case-bootstrap 95% intervals cross zero). R5 (5-block tied) has been running since 2026-12-17 00:07:01 Beijing time; R6U, R6, R7U and R7 are queued. Paired case intervals and inference depth are in §6 of the [results record](docs/loop_unet_flare10_results.md); data provenance, hashes and the run queue are in §7. Single seed, no independent test, and intervals cover case sampling only.
 </details>
 
 ## Dataset preparation
@@ -353,6 +355,6 @@ flowchart TD
 
 ## Documentation & credits
 
-[中文实验手册](docs/research_guide_zh.md) · [FixMatch parity](docs/fixmatch_parity.md) · [U-Gain design](docs/U_GAIN_MECHANISM_EXPERIMENT_DESIGN.md) · [LoopUNet](docs/loop_unet.md) · [Editable diagrams](docs/figures/research.drawio)
+[中文实验手册](docs/research_guide_zh.md) · [FixMatch parity](docs/fixmatch_parity.md) · [U-Gain design](docs/U_GAIN_MECHANISM_EXPERIMENT_DESIGN.md) · [LoopUNet](docs/loop_unet.md) · [LoopUNet FLARE10 results](docs/loop_unet_flare10_results.md) · [Editable diagrams](docs/figures/research.drawio)
 
 3D U-Net components build on [Attention-Gated-Networks](https://github.com/ozan-oktay/Attention-Gated-Networks). 3D intensity augmentations are adapted from DKFZ medical image augmentation utilities (Apache-2.0). See the original source attribution in the code. No repository-wide license is asserted by this documentation.

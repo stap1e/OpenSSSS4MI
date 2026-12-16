@@ -6,6 +6,32 @@ augmentations are untouched. The launcher prints commands unless given
 The default training mode uses labeled cases only. GPU 6 is the default device.
 Check availability before launching. No scheduler is installed.
 
+## FLARE10 results (R arms)
+
+This file documents the L-arm feature-loop, prediction-feedback and bottleneck
+variants (the launcher's default arms). The FLARE10 results record is the R-arm
+supervised recurrent/stacked study; it uses the same `methods/LoopUNet.py` with
+`--variant recurrent_unet` or `stacked_unet` and the
+[supervised design](recurrent_unet_supervised.md). See the
+[FLARE10 results record](loop_unet_flare10_results.md) for tables, curves,
+paired case-bootstrap intervals, inference-depth probes and per-patch
+latency/FLOPs.
+
+Eight supervised runs are complete (R0, R2, R2U, R3, R3U, R4, R4U, R5U; seed
+2026, 10 labeled / 20 validation cases, 75 epochs x 500 updates). R2 remains
+best at 76.319% last / 76.580% best mDice; the 5-block independent R5U reaches
+75.366% / 76.133% at round 45 (+0.267 / +0.380 pp over R4U, -0.953 / -0.447 pp
+below R2). The last-round paired case-bootstrap 95% intervals for R5U-R4U and
+R5U-R2 cross zero, while R5U-R0 is [+0.057, +2.680] pp. R5 (5-block tied) has
+been running since 2026-12-17 00:07:01 Beijing time; training is expected to
+finish around 09:00, followed by T10 evaluation, and R6U, R6, R7U and R7 are
+queued. Paired case intervals and inference depth are in §6 of the
+[results record](loop_unet_flare10_results.md); data provenance and the queue
+are in §7. Only the trained depth is reliable in the inference-depth probes
+(R4 retains 71.99% at T6 and 68.46% at T8; untied non-training depths are near
+0), and per-patch latency/FLOPs are reported there. Single seed, no independent
+test; intervals cover case sampling only.
+
 ## Matched experiments
 
 ```bash

@@ -1,6 +1,6 @@
 # 研究方向的实验手册
 
-[返回 README](../README.md) · [U-Gain V2 规格](U_GAIN_MECHANISM_V2_ALGORITHM_SPEC.md) · [LoopUNet 对照设计](loop_unet.md)
+[返回 README](../README.md) · [U-Gain V2 规格](U_GAIN_MECHANISM_V2_ALGORITHM_SPEC.md) · [LoopUNet 对照设计](loop_unet.md) · [LoopUNet FLARE10 初步结果](loop_unet_flare10_results.md)
 
 ## 如何选择实验
 
@@ -102,6 +102,22 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_recurre
 ```
 
 L1 与 L2 比较共享网络的循环次数，L2 与 L5 比较共享和非共享参数，L6 与 L8 分别反馈预测或只更新瓶颈。另有 [直接编码器与解码器循环](recurrent_unet_supervised.md)，通过 `recurrent_unet` 和 `stacked_unet` 进行配对。报告训练深度、评估深度、归一化、参数量、计算量、峰值显存与病例配对差异。全监督和 FixMatch 模式分开汇总。
+
+### FLARE10 初步结果（全监督 R 系列）
+
+已完成 8 组：R0、R2、R2U、R3、R3U、R4、R4U、R5U（10 例标注、20 例验证，seed 2026，75 轮 × 500 更新）。完整表格、验证曲线与分器官结果见 [FLARE10 结果记录](loop_unet_flare10_results.md)。R2 仍最好，末轮 mDice 76.319%、最佳 76.580%（第 70 轮）；R5U（5 块独立）为 75.366% / 76.133%（第 45 轮最佳），比 R4U 高 0.267 / 0.380 pp、比 R2 低 0.953 / 0.447 pp；参数量 29,467,470，训练 8.945 h，末轮与最佳轮均无整器官漏检。R5（5 块共享）自 2026-12-17 00:07:01（北京时间）起运行，预计 09:00 前后完成训练、随后进行 T10 评估，暂不计入结果表；R6U、R6、R7U、R7 随后排队。
+
+配对病例区间与推理深度见[主记录 §6](loop_unet_flare10_results.md)；数据来源与复核见[§7](loop_unet_flare10_results.md)。末轮配对病例 bootstrap 95% 区间（§6.1）：R5U−R4U 为 [−1.315, +1.695]、R5U−R2 为 [−2.506, +0.215]，两者均跨 0；R5U−R0 为 [+0.057, +2.680]；R4−R4U 为 [−3.608, −1.038]、R4−R2 为 [−5.041, −2.180]，均低于 0。区间只覆盖病例抽样，不覆盖种子方差。推理深度与额外步数分析（§6.2）：只有训练深度可靠，R4 的额外步在 T6/T8 仍部分保持 71.99% / 68.46%，独立组在非训练深度接近 0；逐图块延迟与 FLOPs 同节给出。以上均为单种子、无独立测试集的初步结果。
+
+```bash
+# R 系列全监督单组示例（FLARE10 初步运行使用 --mode supervised，预算同上）
+python methods/LoopUNet.py --cli_dataset FLARE10 --mode supervised --variant stacked_unet \
+  --steps 5 --min-steps 5 --norm group --seed 2026 --epochs 75 --iterations 500 \
+  --lr 0.001 --batch-size 4 --val-every 5 --device cuda:0 \
+  --checkpoint_path ./checkpoints --exp flare10_full500_R5U_5blk_untied --checkpointing --cache-ram
+```
+
+其他组改用对应 `--variant`（`recurrent_unet`/`stacked_unet`）、`--steps`/`--min-steps` 与新的 `--exp`。若用 `scripts/run_loop_unet.sh` 预览 R0、R1、R2、R3、R4、R4U、R13、R14 等预置臂，须另行传入 `--iterations 500 --lr 0.001` 等预算参数才能与上表口径一致；该脚本默认只打印计划，加 `--execute` 才训练。
 
 ## SCD-Head
 
