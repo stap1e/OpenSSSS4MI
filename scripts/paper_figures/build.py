@@ -230,7 +230,7 @@ def cosine(book):
         y=467-t*2.52
         T(1056,y,f'{t}%',19,MUTED,align='end')
         L((1071,y),(1464,y),c='#D9C9B9',lw=1.4,head=False)
-    for i,(s,a,b) in enumerate([(4,0,0),(8,0,66),(16,6,75),(30,33,78)]):
+    for i,(s,a,b) in enumerate([(4,0,0),(8,0,66),(16,15,72),(30,42,78)]):
         x=1119+98*i
         for xx,v,c in [(x-18,a,'#7B8DA4'),(x+18,b,'#B95E26')]:
             h=max(2,v*2.52)
