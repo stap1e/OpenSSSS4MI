@@ -13,6 +13,12 @@
 
 ## 2. 四个头与特征梯度
 
+![单位圆上的判别方向、四个头与 A3 早期入选量](figures/paper/04-scd.svg)
+
+**图 1　先读角度，再读覆盖率。** A 展示单位方向和夹角。B 中 A2 固定为 8，A3 从 8 开始学习。C 只比较 A3 的四种初始尺度，原始统计见第 3.1 节。柱高对应入选体素比例，无法直接推出最终 Dice。
+
+> 本文的 0.95 属于实验设置。公开模板使用 0.90。启动器读取当前 YAML，正式对照前请核对 [生效配置](setup_zh.md)。
+
 | ID | Feature | Head | 体素 i、类别 c 的 logit | `--head` |
 |---|---|---|---|---|
 | A0 | 原 U-Net | Linear | `w_cᵀ f_i + b_c` | `linear` |
@@ -90,16 +96,16 @@
 ## 4. 第一阶段：固定阈值的正式对照
 
 ```bash
-export PY=/home/hongyu/miniconda3/envs/new/bin/python   # 或任意带 CUDA 的 torch 环境
+export PY="$(command -v python)"   # 在已激活的训练环境中执行
 
 # 先只打印命令
-bash scripts/run_scd_head_ablation.sh --python $PY --dry-run
+bash scripts/run_scd_head_ablation.sh --python "$PY" --gpus 0 --dry-run
 
-# 种子 2026：A0 到 A3 各一次，阈值取数据集 YAML 的 0.95
-bash scripts/run_scd_head_ablation.sh --python $PY
+# 种子 2026：A0 到 A3 各一次，请先确认本地 YAML 阈值为 0.95
+bash scripts/run_scd_head_ablation.sh --python "$PY"
 
 # 扩到三个种子，在 GPU 5 和 6 上排队
-bash scripts/run_scd_head_ablation.sh --python $PY --gpus 5,6 --seeds 2026,1024,2027
+bash scripts/run_scd_head_ablation.sh --python "$PY" --gpus 5,6 --seeds 2026,1024,2027
 ```
 
 同一个种子的四个臂相邻启动，初值相同。已完成的运行会被跳过，中断的运行从 `latest.pth` 续训。
@@ -121,7 +127,7 @@ bash scripts/run_scd_head_ablation.sh --python $PY --gpus 5,6 --seeds 2026,1024,
 
 ```bash
 # 扫描：A0 与 A3 各在四个额外阈值下跑一次，一个种子共 8 次运行
-bash scripts/run_scd_head_ablation.sh --python $PY --gpus 5,6 \
+bash scripts/run_scd_head_ablation.sh --python "$PY" --gpus 5,6 \
     --arms A0,A3 --thresholds 0.8,0.9,0.98,0.99
 
 # 与参照（A0，YAML 阈值）匹配。yaml 把第一阶段的运行纳入；离线，不需要 GPU

@@ -10,25 +10,18 @@ FixMatch 分割头为逐体素线性分类器：解码器最后一层输出 16 �
 
 **角色是涌现性质，不是硬编码先验**：没有区域标签、没有按区域分头的损失、没有给某个头指定角色；所有头共享同一份特征（`full` 布局）、同分布初始化、相同训练信号。边界/形态/纹理/上下文只是待检验的假设性标签；若训练后各头仍高度相关、门控接近均匀或对输入不敏感，应报告“未观察到分工”，不能把图上的四个名字当结论。
 
-图 1（论文图结构）：
+![MoE H4 的四路线性专家与门控同时读取 f](figures/paper/03-moe.svg)
 
-```text
-                    解码器输出 f ∈ R^{N×16×D×H×W}（每体素 16 通道）
-                                      │
-        ┌───────────────┬─────────────┴─────────────┬───────────────┐
-        ▼               ▼                           ▼               ▼
-   头 1: z₁=W₁f+b₁   头 2: z₂=W₂f+b₂             头 3: z₃=W₃f+b₃   头 4: z₄=W₄f+b₄
-   (14 logits)       (14 logits)                 (14 logits)       (14 logits)
-        └───────────────┴─────────────┬─────────────┴───────────────┘
-                                      │
-                门控 g(f) = softmax((U f + c)/τ) → α₁ … α₄
-                （逐体素；U、c 初始化为 0 → α = 1/K；可选逐样本/隐层/L2 归一化）
-                                      │
-                         z = s · Σ_{k=1}^{4} α_k z_k
-                    （主臂；s = √K 全通道专家 / K 通道分组专家；unit 模式 s = 1）
-                                      │
-                              softmax(z) → 14 类语义预测
-```
+**图 1　H4 的单体素预测。** A 标记解码器中的一个位置。B 中的四个线性专家和门控并行读取同一个 16 维特征。C 先对四组 logits 加权求和并做尺度校正，最后按类别归一化。彩色小格表示通道位置，颜色不编码专家能力。图像为合成示意。
+
+| 检查点 | H1 固定平均 | H4 自适应门控 |
+| --- | --- | --- |
+| 输入 | 四个专家均读完整特征 | 与 H1 相同，门控也读完整特征 |
+| 训练开始 | 每头权重 1/4 | 门控初始化为零，每头权重 1/4 |
+| 训练之后 | 权重保持固定 | 权重可随位置和输入变化 |
+| 归因依据 | 对照输出及覆盖率 | 与 H1 配对比较，另查打乱输入后的路由变化 |
+
+[六页源图](figures/paper/paper-figures.drawio) · [路由诊断](../scripts/analyze_moe_routing.py) · [图解与公式](paper_atlas_zh.md)
 
 图到实现：`f` 为 `unet_3D_wtcls` 解码器输出（`feature_chns[0]=16`）；K 个头为 `MoEHead.heads`（`full`）或 `weight_bank` 的通道块（`grouped`）；`C_out=cfg['nclass']`（FLARE10/Synapse 14，AMOS 16）；门控为 `gate`/`_gate_alpha`；融合为 `forward`。入口 `--head` 默认 `single`（基线，与 FixMatch 一致；`build_moe_model` 默认亦为 `single`），启动脚本始终显式传 `--head` 与 `--exp`（H0/H1..H5 不变）。与 [SCD 头研究](SCD_HEAD_STAGE1_EXPERIMENTS.md) 独立（SCD 改 logit 归一化/尺度，本研究保持线性 logit；入口/实验名/协议独立，结果不合并）。
 
@@ -165,7 +158,7 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 | 半监督损失 | 有标签 `L_CE+L_Dice`（各 1/2）；无标签：教师弱视图置信度 ≥`conf_thresh`（YAML 0.95）的体素，`L_u` 权重 1.0；`ignore_mask!=255`；`asU=False`；`--conf_thresh` 可覆盖，本研究不做阈值扫描 |
 | 精度与确定性 | `--amp` 默认开（4090 上 auto 选 bf16/fp16；门控与诊断在 fp32）；`--deterministic` 默认 False（`cudnn.benchmark=True`）；不把单次微小差异当效应 |
 | 验证与模型选择 | 从 epoch 52 起每个 epoch（52,53,…,74，共 23 次；FLARE10 `dataset=flare22` → `val_every=1`）；`mDice` 每次计算，`mHD95` 只在最后 2 次（73,74，`_is_last_n_val_epochs` 对 `every=1` 的既有行为） |
-| 初始化与环境 | `seed_everything(args.seed)` 后构建模型再 `kaiming_normal_init_weight`；同 seed 编码器/解码器/原分类卷积逐位一致、RNG 状态一致（§3.5）；`10.20.49.124`，`/home/hongyu/OpenSSSS4MI`，`ecai` 环境，8×RTX 4090；记录时 GPU 0–3 空闲、4–7 占用（详见记录） |
+| 初始化与环境 | `seed_everything(args.seed)` 后构建模型再 `kaiming_normal_init_weight`；同 seed 编码器/解码器/原分类卷积逐位一致、RNG 状态一致（§3.5）。硬件与软件版本见[原始记录](MOE_HEAD_EXPERIMENT_RECORD.md) |
 
 主表全部用 `fast`，不混入 `reference`；`reference` 只用于纯臂独立核对（若做，单独报告）。启动器 `--gpus auto` 选空闲显存 ≥16000 MiB 且利用率 ≤15% 的卡，显式 `--gpus` 可覆盖；同 seed 各臂按 seed 分组相邻启动，并发运行可能落在不同 GPU，跨 GPU 的微小差异计入运行波动。不改变数据划分、阈值、增强/学习率/EMA；任何这类改变都不是本实验的臂，必须另起实验名并单独报告。
 
@@ -286,12 +279,13 @@ H1–H5 是性能/机制假设，H6 验证“分工”解释；H4 可能提升�
 ### 12.2 环境与检查命令
 
 ```bash
-cd /home/hongyu/OpenSSSS4MI
-export PY=/home/hongyu/miniconda3/envs/ecai/bin/python
+# 在仓库根目录激活训练环境后执行
+export PY="$(command -v python)"
+export PYTHONPATH=.
 
 # 语法检查与启动器 dry-run（不训练）
 bash -n scripts/run_moe_head_ablation.sh
-bash scripts/run_moe_head_ablation.sh --python "$PY" --dry-run
+bash scripts/run_moe_head_ablation.sh --python "$PY" --gpus 0 --dry-run
 
 # 单元/集成测试（CPU；约 1 分钟）
 CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 "$PY" -m pytest -q tests/test_moe_head.py
@@ -302,8 +296,9 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 "$PY" -m pytest -q tests/test_moe_head
 ### 12.3 完整训练命令（计划，尚未运行）
 
 ```bash
-cd /home/hongyu/OpenSSSS4MI
-export PY=/home/hongyu/miniconda3/envs/ecai/bin/python
+# 在仓库根目录激活训练环境后执行
+export PY="$(command -v python)"
+export PYTHONPATH=.
 
 # 阶段 1：seed 2026，默认主臂（H0..H4）
 bash scripts/run_moe_head_ablation.sh --python "$PY" --arms H0,H1,H2,H3,H4 --seeds 2026
@@ -350,4 +345,4 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 "$PY" scripts/smoke_moe_head.py \
 - 探针 `--gate-mode auto|init|handset|random`（`handset` 把门控行设为已知通道：头 0 梯度、头 1 局部均值、头 2 局部 std、头 3 前景掩码；`init` 为零假设；`random` 为随机非零门控）与 `--source data|synthetic`、`--synthetic structured|iid`、`--handset-std`、`--synthetic-shape`、`--synthetic-seed`、`--crop D,H,W`、`--seed`、`--gate-random-std`、`--base_dir`、`--no-shuffle`、`--no-save-png` 为相对规格的补充参数；`--source data` 为确定性中心裁剪，`--source synthetic` 生成椭球 GT+带纹理亮前景。输出（JSON+MD）：`alpha` 均值/std/熵/份额、跨体素 std、`max|α−1/K|`、shuffle 前后 `mean|Δα|`、门控权重范数；6 邻域区域（边界/内部/背景）的 `alpha` 均值与计数；`alpha_k` 与梯度/局部 std/局部均值的 Pearson+Spearman（跨 patch 汇总的体素级）；逐头权重余弦、logit 相关、argmax 一致率、logit std；`checks` 块（uniform/gate-zero/shuffle-zero/known-pattern）；`alpha_maps.npz` 与中切片 PNG。
 - 数据：`--source data` 读该 split 的 `labeled_h5` 体数据做确定性中心裁剪（不经过 SemiOrgan）；`--source synthetic` 生成椭球 GT+带纹理亮前景；`--random` 用于零假设校验。区域/代理/置换的具体实现以脚本为准；§4 是协议要求，若实现细节不同，记录中列明并以实现为准。
 
-- 复现清单：提交号 `29fd0f1`/`9675eb7`/`c64e8cc`/`9d1235d`（见记录）+ 运行目录 `code/` 副本与运行戳、每个 run 的 arm/seed/实际命令行/GPU/summary/report；FLARE10 划分与 `configs/flare/flare10.yaml`、验证集固定 20 例；环境 `10.20.49.124`、`/home/hongyu/OpenSSSS4MI`、`ecai`、torch 2.10+cu128、8×RTX 4090；两文档同步到服务器 `/home/hongyu/OpenSSSS4MI/docs/` 并保持 LF。文档与代码不一致以代码为准。
+- 复现清单：提交号 `29fd0f1`/`9675eb7`/`c64e8cc`/`9d1235d`（见记录）+ 运行目录 `code/` 副本与运行戳、每个 run 的 arm/seed/实际命令行/GPU/summary/report；FLARE10 划分与 `configs/flare/flare10.yaml`、验证集固定 20 例；环境 torch 2.10+cu128、8×RTX 4090；两文档同步到服务器 `/home/hongyu/OpenSSSS4MI/docs/` 并保持 LF。文档与代码不一致以代码为准。

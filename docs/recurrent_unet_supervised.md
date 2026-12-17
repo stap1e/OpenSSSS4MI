@@ -16,14 +16,9 @@ FLARE10 上的全监督初步运行见第 8 节与 [FLARE10 结果记录](loop_u
 
 ## 2. 四轮结构与数据流
 
-```text
-CT x → S（一次 1×1×1 通道映射）→ h0
-h0 → Encoder → Decoder → h1     第 1 轮
-h1 → Encoder → Decoder → h2     第 2 轮
-h2 → Encoder → Decoder → h3     第 3 轮
-h3 → Encoder → Decoder → h4     第 4 轮
-h4 → C（一次 1×1×1 分类）→ logits
-```
+![两轮直接循环、同深度对照和 FLARE10 验证摘录](figures/paper/05-loopunet.svg)
+
+**从两轮读到四轮。** 图 A 展开两轮，进入第二轮的是第一轮解码特征。把同一个主体继续应用于 h₂ 和 h₃ 即得到四轮结构。每一轮只使用自己的跳连，分类头在最后读取 h₄。图 C 只展示已记录的三组对照，见[原始结果表](loop_unet_flare10_results.md)。
 
 $$
 h_0=S_\phi(x),\quad (f_t^1,\ldots,f_t^5)=E_\theta(h_{t-1}),\quad

@@ -1,36 +1,22 @@
 # Full U-Net iteration in OpenSSSS4MI
 
-Run from the repository root. The original model, FixMatch entry point and
-augmentations are untouched. The launcher prints commands unless given
-`--execute`. Set PYTHON to override the server's new environment.
-The default training mode uses labeled cases only. GPU 6 is the default device.
-Check availability before launching. No scheduler is installed.
+[Project](../README.md) · [Supervised design](recurrent_unet_supervised.md) · [Full FLARE10 record](loop_unet_flare10_results.md) · [Original workflow](figures/loopunet.svg)
+
+Run from the repository root. The launcher prints a plan unless given `--execute`. Check the device selection and set `PYTHON` for your environment.
 
 ## FLARE10 results (R arms)
 
-This file documents the L-arm feature-loop, prediction-feedback and bottleneck
-variants (the launcher's default arms). The FLARE10 results record is the R-arm
-supervised recurrent/stacked study; it uses the same `methods/LoopUNet.py` with
-`--variant recurrent_unet` or `stacked_unet` and the
-[supervised design](recurrent_unet_supervised.md). See the
-[FLARE10 results record](loop_unet_flare10_results.md) for tables, curves,
-paired case-bootstrap intervals, inference-depth probes and per-patch
-latency/FLOPs.
+![Two full passes with tied weights and the selected supervised FLARE10 validation endpoints](figures/paper/05-loopunet.svg)
 
-Eight supervised runs are complete (R0, R2, R2U, R3, R3U, R4, R4U, R5U; seed
-2026, 10 labeled / 20 validation cases, 75 epochs x 500 updates). R2 remains
-best at 76.319% last / 76.580% best mDice; the 5-block independent R5U reaches
-75.366% / 76.133% at round 45 (+0.267 / +0.380 pp over R4U, -0.953 / -0.447 pp
-below R2). The last-round paired case-bootstrap 95% intervals for R5U-R4U and
-R5U-R2 cross zero, while R5U-R0 is [+0.057, +2.680] pp. R5 (5-block tied) has
-been running since 2026-12-17 00:07:01 Beijing time; training is expected to
-finish around 09:00, followed by T10 evaluation, and R6U, R6, R7U and R7 are
-queued. Paired case intervals and inference depth are in §6 of the
-[results record](loop_unet_flare10_results.md); data provenance and the queue
-are in §7. Only the trained depth is reliable in the inference-depth probes
-(R4 retains 71.99% at T6 and 68.46% at T8; untied non-training depths are near
-0), and per-patch latency/FLOPs are reported there. Single seed, no independent
-test; intervals cover case sampling only.
+| Variant | State passed onward | Weights | Epoch 75 mDice |
+| --- | --- | --- | ---: |
+| R0 | Single standard U-Net | One body | 74.035% |
+| R2 | Decoder features | Tied | 76.319% |
+| R2U | Decoder features | Independent | 75.794% |
+
+The table selects three of the eight completed runs in the [dated results snapshot](loop_unet_flare10_results.md). All use 10 labeled cases, 20 validation cases, seed 2026 and 75 × 500 supervised updates. R2 exceeds R2U by 0.525 percentage points at depth two. The three- and four-pass comparisons favor independent weights in this snapshot. The case-bootstrap intervals cover sampling of validation cases only.
+
+The L-series below also includes feature residuals, prediction feedback and bottleneck variants. Direct R-series comparisons use `recurrent_unet` and `stacked_unet`. Record the training depth and inference depth separately.
 
 ## Matched experiments
 

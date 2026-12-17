@@ -1,8 +1,21 @@
-# 研究方向的实验手册
+# OpenSSSS4MI 实验手册
 
 [返回 README](../README.md) · [U-Gain V2 规格](U_GAIN_MECHANISM_V2_ALGORITHM_SPEC.md) · [LoopUNet 对照设计](loop_unet.md) · [LoopUNet FLARE10 初步结果](loop_unet_flare10_results.md)
 
 ## 如何选择实验
+
+[配置与数据](setup_zh.md) · [论文图解](paper_atlas_zh.md) · [离线图册](index.html) · [GradPath](#gradpath) · [SCD](#scd-head) · [MoE](#moe-head) · [CIGG](#cigg)
+
+| 研究问题 | 先看的对照 | 需要共同报告的量 |
+| --- | --- | --- |
+| 无标签梯度在哪部分有效 | [GradPath](#gradpath) R0 / R1 / R2 | 末轮 EMA、特征和头部的梯度 |
+| 高置信是否主要来自尺度 | [SCD](#scd-head) A0 / A3，再匹配入选率 | 覆盖率、前景占比、尺度 |
+| 门控是否需要输入信息 | [MoE](#moe-head) H1 / H4 | 门控变化、专家一致率、逐器官 Dice |
+| 是否需要调整体素选择 | [ThreshGuide](#threshguide) 或 [Voxel Detox](#voxel-detox) | 各类阈值、有效分母、入选量 |
+| 计算深度与参数量能否分开 | [LoopUNet](#loopunet) R2 / R2U | 同深度结果、参数量、耗时 |
+| 无监督梯度的几何是否有系统问题 | [CIGG](#cigg) 先读 B0 的诊断，再 B2 / B3 | 梯度夹角、无监督与监督梯度的范数比、入选率 |
+
+> 公开 FLARE10 示例使用两轮和阈值 0.90。头部研究中的 75 轮和 0.95 来自实验配置。运行前用 `python scripts/check_presets.py --dataset FLARE10` 查看生效值。
 
 先建立一个可重放的对照。研究无标签收益时从 U-Gain 开始，固定有标签批次和增强，再用 SGDyna 分解更新。研究器官漂移时先观察同一病例的时间序列，再分别修改 ThreshGuide 的入选规则或 Voxel Detox 的权重。LoopUNet 改变计算图，建议单独验证后再与半监督方法组合。
 
@@ -12,6 +25,21 @@
 export PYTHONPATH="."
 export OPENSSSS_CKPT="./checkpoints"
 ```
+
+## GradPath
+
+![有标签分支保持完整，无标签梯度按参数组分流](figures/paper/02-gradpath.svg)
+
+R0 同时更新特征与头，R1 只让 U 梯度进入特征，R2 只让 U 梯度进入头。三臂统一使用 fast。R1 在分类操作中分离头参数，保留到特征的导数。R2 在进入分类头前分离特征。这里的 R2 与下文全监督 LoopUNet 两步共享模型属于不同研究。
+
+```bash
+# 仅打印三条训练命令
+bash scripts/run_grad_path_ablation.sh --python python --gpus 0 --dataset FLARE10 --seed 2026 --modes R0,R1,R2 --dry-run
+# 仅检查路由
+CUDA_VISIBLE_DEVICES="" python -m pytest -q tests/test_fixmatch_grad_path.py
+```
+
+[实现](../semi/FixMatchGradPath.py) · [启动器](../scripts/run_grad_path_ablation.sh) · [原流程图](figures/gradpath.svg)
 
 ## U-Gain
 
@@ -71,6 +99,10 @@ python invest/probe_train_h5.py --dataset FLARE10 --roles train_l train_u \
 
 ## ThreshGuide
 
+![左图展示同一置信度场，中图比较门控，右图演示类阈值搜索](figures/paper/06-selection.svg)
+
+只读 C 面板即可理解本节。A、B 共用合成置信度，B 的线性门控单独归入下一节。
+
 ```bash
 # 训练
 python semi/ThreshGuide.py --cli_dataset FLARE10 --device cuda:0 --exp tg_ref --seed 2026
@@ -121,6 +153,8 @@ python methods/LoopUNet.py --cli_dataset FLARE10 --mode supervised --variant sta
 
 ## SCD-Head
 
+[角度与尺度图](figures/paper/04-scd.svg) · [短探针与匹配方案](SCD_HEAD_STAGE1_EXPERIMENTS.md)
+
 默认模型 `unet_3D_wtcls` 的分类头是单个带偏置的 `1×1×1 Conv3d`。省略 `--head` 时，SCD 入口使用 `linear`（A0）。指定 A1 才构建 `unet_3D_wtcls_wn`，指定 A2 或 A3 才构建 `unet_3D_wtcls_scd`。单独设置 `--scd_scale_init` 不会切换模型。五组早期入选率和监督损失见[尺度初值短探针](SCD_HEAD_STAGE1_EXPERIMENTS.md#31-尺度初值短探针)。
 
 [训练入口](../semi/FixMatchSCD.py) 只替换分类头（`models/model.py` 中的 `WeightNormHead` 和 `SCDHead`）。数据顺序、增强、AMP、AdamW、多项式学习率、EMA 和验证都与 `semi/FixMatch.py` 共用 [训练循环](../utils/semi_runner.py)。对照设计、特征梯度分析和判读规则见[第一阶段实验](SCD_HEAD_STAGE1_EXPERIMENTS.md)。
@@ -135,12 +169,12 @@ python methods/LoopUNet.py --cli_dataset FLARE10 --mode supervised --variant sta
 `--head` 也接受 ID（`A0` 到 `A3`，不分大小写）。
 
 ```bash
-# 默认 A0 到 A3，FLARE10，种子 2026，阈值取数据集 YAML 的 0.95，自动选择空闲 GPU。加 --dry-run 只打印命令
-bash scripts/run_scd_head_ablation.sh --python /path/to/env/bin/python
+# 默认 A0 到 A3，FLARE10，种子 2026，阈值来自当前 YAML，实验方案为 0.95，自动选择空闲 GPU。加 --dry-run 只打印命令
+bash scripts/run_scd_head_ablation.sh --python python
 # 四个臂、三个种子，在 GPU 5 和 6 上排队
 bash scripts/run_scd_head_ablation.sh --gpus 5,6 --seeds 2026,1024,2027
 # 接受率匹配：在 0.95 之外再扫四个阈值（0.95 的运行沿用上一条命令的结果），随后离线匹配
-bash scripts/run_scd_head_ablation.sh --python /path/to/env/bin/python --arms A0,A3 --thresholds 0.8,0.9,0.98,0.99
+bash scripts/run_scd_head_ablation.sh --python python --arms A0,A3 --thresholds 0.8,0.9,0.98,0.99
 python scripts/scd_acceptance_match.py --ckpt-root ./checkpoints/SCD_Head --seeds 2026 --arms A3 --thresholds yaml,0.8,0.9,0.98,0.99
 # 单次运行。--conf_thresh 覆盖 YAML 的阈值，运行目录随之带上自己的 thresh 标签
 python semi/FixMatchSCD.py --cli_dataset FLARE10 --device cuda:1 --head A3 --exp scd_check
@@ -195,6 +229,8 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_cigg.py
 
 ## MoE-Head
 
+[四专家并行结构图](figures/paper/03-moe.svg) · [预注册设计](MOE_HEAD_EXPERIMENT_DESIGN.md) · [初始化与路由探针记录](MOE_HEAD_EXPERIMENT_RECORD.md)
+
 省略 `--head` 时，MoE 入口使用 `single`（H0），保留原始模型和单卷积头。显式指定 `avg`、`concat`、`split` 或 `adaptive` 才构建 `unet_3D_wtcls_moe`。两个消融脚本会按实验臂明确传入 `--head`。
 
 [训练入口](../semi/FixMatchMoE.py) 只替换分类头（`models/moe_head.py` 的 `MoEHead`），数据顺序、增强、AMP、AdamW、多项式学习率、EMA 和验证仍由 [共享训练循环](../utils/semi_runner.py) 管理；[启动脚本](../scripts/run_moe_head_ablation.sh) 按 arm × seed 配对运行。问题、假设、判读规则与预注册判据见 [MoE 实验设计](MOE_HEAD_EXPERIMENT_DESIGN.md)；环境、已执行的检查/冒烟/探针数字与默认值决策见 [实验记录](MOE_HEAD_EXPERIMENT_RECORD.md)。它与 SCD-Head 是两条独立研究线，共用数据划分与训练循环，但各有入口、实验名和运行目录。
@@ -205,17 +241,17 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_cigg.py
 | `avg` | K 个线性头直接平均 | H1：`(1/√K) Σ z_k` |
 | `concat` | K 个头 logits 拼接后线性组合 | H2：组合器初值 `(1/√K)[I\|…\|I]`，输出同左 |
 | `split` | 16 通道分 4 组、各组分类后求和 | H3：`Σ z_k`（强制 `grouped`，每块 4 通道） |
-| `adaptive` | 逐体素门控 `α = softmax((U f + c)/τ)` 加权 | H4：主臂，`(1/√K) Σ z_k`，`α ≡ 1/K` |
+| `adaptive` | 逐体素门控 `α = softmax((U f + c)/τ)` 加权 | H4 主臂为 `√K Σ α_k z_k`，仅初始时 `α_k = 1/K` |
 
 `--head` 默认 `single`（与 `semi/FixMatch.py` 基线一致）；启动脚本始终显式传入 `--head`。`--head` 也接受别名（`linear→single`、`average→avg`、`concatenate→concat`、`split4→split`、`moe→adaptive`）。`--num_heads` 默认 4；`--expert_prior grouped` 让每个专家只读 4 个通道；`--head_scale unit` 去掉方差保持系数（`H4_UNIT`）；门控还有 `--gate_scope`、`--gate_hidden`、`--gate_temp`、`--gate_init_std`、`--gate_norm`。
 
 ```bash
 # 只打印计划（不训练）；默认 H0 到 H4、seed 2026、自动选择空闲 GPU
-bash scripts/run_moe_head_ablation.sh --python /path/to/env/bin/python --dry-run
+bash scripts/run_moe_head_ablation.sh --python python --dry-run
 # 单次运行
 python semi/FixMatchMoE.py --cli_dataset FLARE10 --device cuda:0 --head adaptive --exp moe_check
 # 机制臂 H5 与全部消融臂
-bash scripts/run_moe_head_ablation.sh --python /path/to/env/bin/python --gpus 0,1 \
+bash scripts/run_moe_head_ablation.sh --python python --gpus 0,1 \
   --arms H5,H4_K2,H4_K8,H4_T05,H4_T2,H4_GH16,H4_GSAMPLE,H4_GROUPED,H4_UNIT,H4_DIV,H4_BAL,H4_DIVBAL
 # CPU 回归（探针测试文件以实际交付为准）
 CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_moe_head.py tests/test_moe_probe.py
