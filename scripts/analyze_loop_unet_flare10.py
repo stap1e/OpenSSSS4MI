@@ -91,7 +91,7 @@ TRAIN_CODE_HASH = '0e27ac50f222'
 EVAL_CODE_HASH = '7200c6954e2f'
 NETWORK_HASH_BY_DEPTH = {1: '202ca682652d', 2: '202ca682652d', 3: '202ca682652d'}
 NETWORK_HASH_DEEP = 'c5bfc5a4bb8b'
-# Hashes recorded in docs/loop_unet_flare10_results.md (+ R5U, R5 config) as an immutability check.
+# Hashes recorded in docs/loop_unet_flare10_results.md as an immutability check.
 KNOWN_HASHES = {
     'R0': {'config': 'd986036652fd', 'metrics': '0d9269648e33'},
     'R2': {'config': 'aa8be19f6c62', 'metrics': '0bfde0db13ac'},
@@ -100,8 +100,8 @@ KNOWN_HASHES = {
     'R3U': {'config': '64b5383ac3ca', 'metrics': 'baab9dd9957a'},
     'R4': {'config': 'c10024128908', 'metrics': '015ff1ca5196'},
     'R4U': {'config': '4fb28fce2c06', 'metrics': '4c14e3151e8d'},
+    'R5': {'config': '610f5d6f9971', 'metrics': '53e356403f9e'},
     'R5U': {'config': 'dfb5e362f905', 'metrics': 'cdf2f3773682'},
-    'R5': {'config': '610f5d6f9971'},  # metrics grows while the run is in progress
 }
 
 EXP_RE = re.compile(r'^flare10_full500_(R\d+U?)_(\d+)blk(?:_(tied|untied))?$')
@@ -109,7 +109,9 @@ EVAL_RE = re.compile(r'^(R\d+U?)_(\d+)blk(?:_(tied|untied))?_eval_T(\d+)\.json$'
 PLAN_RE = re.compile(r'^(R\d+U?)_(\d+)blk_(tied|untied)\s+(\S+)\s+(\d+)\s+(\d+)\s*$')
 PAIR_FILE_RE = re.compile(r'^pair_(R\d+U?)_vs_(R\d+U?)\.txt$')
 
-PAIRED_CASES = [('R2', 'R0'), ('R5U', 'R0'), ('R5U', 'R2'), ('R4U', 'R2U')]
+PAIRED_CASES = [('R2', 'R0'), ('R5U', 'R0'), ('R5U', 'R2'), ('R5', 'R5U')]
+# Eval JSONs written with the uncommitted CUDA evaluation path of the SemiGen working tree (see build_provenance).
+CUDA_EVAL_ARMS = ('R5U', 'R5')
 STATUS_ZH = {
     'completed': '已完成', 'running': '运行中', 'queued': '排队中',
     'awaiting_eval': '训练完成，等待评估', 'awaiting_metrics': '评估完成，指标不完整',
@@ -731,6 +733,120 @@ def build_pending(ctx, all_arms: list[str], completed: list[str], args, eval_roo
             'plan_path': str(ctx['plan_path'])}
 
 
+# ---------------------------------------------------------------- outstanding arms
+def active_pending(pending: dict) -> list[tuple[str, dict]]:
+    """Arms that have started but are not complete (running, awaiting evaluation, inconsistent)."""
+    return [(arm, info) for arm, info in pending['arms'].items()
+            if info['status'] not in ('queued', 'not_started', 'starting')]
+
+
+def _state(info: dict | None, zh: bool = True) -> str:
+    """State of an unfinished arm for running text: '运行中，44/75 轮' / 'running, 44/75 epochs'."""
+    if not info:
+        return '未开始' if zh else 'not started'
+    if info['status'] == 'running':
+        n = info.get('completed_epochs', 0)
+        return f'运行中，{n}/75 轮' if zh else f'running, {n}/75 epochs'
+    return STATUS_ZH.get(info['status'], info['status']) if zh else info['status'].replace('_', ' ')
+
+
+def _pending_note(pending: dict, snapshot: datetime | None = None) -> tuple[bool, str]:
+    """(anything outstanding, English note) for the arms of the plan that the figures do not show yet.
+
+    The note names the arms and their state; with `snapshot` it also says how the arms are built
+    and when the state was read (figure footers), otherwise it stays short enough for an annotation."""
+    parts = []
+    for arm, info in active_pending(pending):
+        detail = (f" ({arm_depth(arm)} blocks, {'independent' if arm_is_independent(arm) else 'shared'})"
+                  if snapshot is not None else '')
+        if info['status'] == 'running':
+            parts.append(f"{arm}{detail} running, {info.get('completed_epochs', 0)}/75 epochs")
+        elif info['status'] == 'awaiting_eval':
+            parts.append(f"{arm}{detail} trained, evaluation pending")
+        else:
+            parts.append(f"{arm}{detail} {info['status'].replace('_', ' ')}")
+    waiting = [arm for arm, info in pending['arms'].items()
+               if info['status'] in ('queued', 'not_started', 'starting')]
+    if waiting:
+        parts.append(', '.join(waiting) + ' queued')
+    note = '; '.join(parts)
+    if snapshot is not None:
+        note += f". Snapshot {snapshot.strftime('%Y-%m-%d %H:%M')} Beijing"
+    return bool(parts), note
+
+
+def _pending_eval_text(pending: dict, panel: str = 'all') -> str:
+    """Evaluation steps still to come, e.g. 'R6U: T7–T12 pending (running, 44/75 epochs)'."""
+    parts = []
+    for arm, info in active_pending(pending):
+        depth, last = arm_depth(arm), info.get('plan_eval_steps')
+        if not last:
+            continue
+        if panel == 'beyond':
+            steps = f"T{depth + 1}–T{last}" if last > depth else ''
+        elif panel == 'early':
+            steps = f"T1–T{depth - 1}" if depth > 1 else ''
+        else:
+            steps = f"T1–T{last}"
+        if steps:
+            state = info['status'].replace('_', ' ')
+            if info['status'] == 'running':
+                state += f", {info.get('completed_epochs', 0)}/75 epochs"
+            parts.append(f"{arm}: {steps} pending ({state})")
+    return '; '.join(parts)
+
+
+def _incomplete_pairs(arms: dict, pending: dict, zh: bool = True) -> list[str]:
+    """Depths whose shared and independent arms are not both complete, with the missing arms' state."""
+    gaps = []
+    for d in range(2, 8):
+        missing = [a for a in (f'R{d}', f'R{d}U') if a not in arms]
+        if missing:
+            gaps.append(f"{d} steps: " + ', '.join(f"{a} {_state(pending['arms'].get(a), zh)}" for a in missing))
+    return gaps
+
+
+def stamp_groups(arms: dict, pending: dict) -> list[tuple[str, list[str]]]:
+    """(SemiGen HEAD, arms) of every run whose stamp is known, in arm order."""
+    groups: dict[str, list[str]] = {}
+    for arm in ARM_ORDER:
+        info = arms.get(arm) or pending['arms'].get(arm) or {}
+        commit = info.get('git_commit')
+        if commit:
+            groups.setdefault(commit, []).append(arm)
+    return list(groups.items())
+
+
+def inference_depth_summary(A: dict, completed: list[str]) -> str:
+    """Chinese reading guide for the inference-depth table, with the step values taken from the data."""
+    def step_text(arm, steps):
+        rows = {r['step']: r for r in A[arm]['inference_depth']}
+        return '、'.join(f"T{s} {rows[s]['mdice_pct']:.2f}" for s in steps if s in rows)
+
+    text = ('同一组权重在不同推理步数下的验证 mDice（`latest.pth`，正常状态）。'
+            '“训练深度”为训练时的步数；“提前退出”指步数小于训练深度；“训练外推”指步数大于训练深度。'
+            'R0 为单步基线。延迟与 GFLOPs 为单次 64×128×128 patch 的 `clean_patch_profile`（同 GPU，'
+            '3 次取中位数，预热后）。共享模型仅在最后一步分类，因此多数非末步接近 0；')
+    for arm in [a for a in ('R4', 'R5', 'R6', 'R7') if a in A]:
+        depth = arm_depth(arm)
+        rows = {r['step']: r for r in A[arm]['inference_depth']}
+        beyond = sorted(s for s in rows if s > depth)
+        early = sorted(s for s in rows if 0 < s < depth)
+        same = [s for s in beyond if s % 2 == depth % 2]
+        other = [s for s in beyond if s % 2 != depth % 2]
+        if (same and other and all(rows[s]['mdice_pct'] >= 10 for s in same)
+                and all(rows[s]['mdice_pct'] < 1 for s in other)):
+            text += (f"{arm} 在与训练深度同奇偶的训练外推步上出现部分恢复（{step_text(arm, same)}），"
+                     f"异奇偶步接近 0（{step_text(arm, other)}）；其提前退出为 {step_text(arm, early)}；")
+        else:
+            text += f"{arm} 的训练外推为 {step_text(arm, beyond)}，提前退出为 {step_text(arm, early)}；"
+    indep_early = [a for a in completed if arm_is_independent(a)]
+    text += ('独立模型的提前退出步最高为 '
+             + '、'.join(f"{a} {max(r['mdice_pct'] for r in A[a]['inference_depth'] if r['relation'] == 'early'):.2f}"
+                        for a in indep_early) + '。')
+    return text
+
+
 # ---------------------------------------------------------------- paired bootstrap
 def load_analyze_module():
     path = REPO_ROOT / 'scripts' / 'analyze_loop_dynamics.py'
@@ -1037,10 +1153,10 @@ def build_tables(ctx, arms: dict[str, dict], completed: list[str], pairs: list[d
         rows=rows, align=['r', 'l', 'l', 'r', 'r', 'l'],
     ))
 
-    # 11. R5 pending details
+    # 11. progress of every arm that has started but is not complete
     rows = []
     for arm, info in pending['arms'].items():
-        if arm != 'R5' and info['status'] not in ('running', 'awaiting_eval', 'inconsistent'):
+        if info['status'] not in ('running', 'awaiting_eval', 'inconsistent'):
             continue
         rows += [
             ['模型', arm],
@@ -1067,7 +1183,7 @@ def build_tables(ctx, arms: dict[str, dict], completed: list[str], pairs: list[d
             ['计划评估', f"T1–T{info['plan_eval_steps']}（训练深度 T{info['expected_train_depth']}）"],
         ]
     tables.append(dict(
-        key='pending_progress', title='运行中模型进度（R5）',
+        key='pending_progress', title='运行中模型进度（快照）',
         columns=['项目', '值'], rows=rows, align=['l', 'l'],
     ))
 
@@ -1113,7 +1229,7 @@ def build_report(args, snapshot, ctx, arms, completed, pending, final_arms, pair
         'pairs': pairs,
         'paired_cases': paired_cases,
         'pending': pending,
-        'provenance': build_provenance(args, arms, completed),
+        'provenance': build_provenance(args, arms, completed, pending),
         'validation': validation,
         'tables': {t['key']: {'title': t['title'], 'columns': t['columns'], 'rows': t['rows']}
                    for t in tables},
@@ -1127,7 +1243,7 @@ def build_report(args, snapshot, ctx, arms, completed, pending, final_arms, pair
     }
 
 
-def build_provenance(args, arms, completed) -> dict:
+def build_provenance(args, arms, completed, pending) -> dict:
     sg = args.semigen_root
     info = {'semigen_root': str(sg), 'working_tree': {}, 'notes': []}
     for rel in ('scripts/eval_recurrent_unet_steps.py', 'utils/loop_cuda_eval.py',
@@ -1140,15 +1256,21 @@ def build_provenance(args, arms, completed) -> dict:
                 'sha256_12': short, 'sha256': full, 'bytes': st.st_size,
                 'mtime_beijing': datetime.fromtimestamp(st.st_mtime, TZ).strftime('%Y-%m-%d %H:%M:%S'),
             }
+    wt = info['working_tree']
+    ev_hash = wt.get('scripts/eval_recurrent_unet_steps.py', {}).get('sha256_12', '—')
+    helper_hash = wt.get('utils/loop_cuda_eval.py', {}).get('sha256_12', '—')
+    cuda_arms = [a for a in completed if a in CUDA_EVAL_ARMS]
+    reference = [a for a in completed if a not in CUDA_EVAL_ARMS]
     info['notes'].append(
-        'R5U eval JSON was produced with the uncommitted SemiGen CUDA eval path '
-        '(modified scripts/eval_recurrent_unet_steps.py + untracked utils/loop_cuda_eval.py). '
-        'R4 eval started before that replacement and used the reference implementation from the '
-        'committed snapshot; R4 and R5U trained-depth eval values both equal metrics.jsonl exactly. '
+        f"{', '.join(cuda_arms) or 'no arm'} eval JSONs were produced with the uncommitted SemiGen CUDA eval "
+        f"path (modified scripts/eval_recurrent_unet_steps.py {ev_hash} + untracked utils/loop_cuda_eval.py "
+        f"{helper_hash}); {', '.join(reference) or 'no arm'} used the reference implementation from the committed "
+        'snapshot. Trained-depth eval values equal metrics.jsonl exactly for every completed arm. '
         'The eval-code hash column is the training snapshot code/loop_inference.py (7200c6954e2f), '
-        'identical for every arm; trained-depth eval mDice equals metrics.jsonl student.mdice exactly for all arms.')
-    info['notes'].append(
-        'R0..R4U run stamps record SemiGen HEAD 83b420d; R5U and R5 record HEAD 34a342a.')
+        'identical for every arm.')
+    info['notes'].append('Run stamps (SemiGen HEAD): '
+                         + '; '.join(f"{', '.join(group)} -> {commit}" for commit, group in
+                                     stamp_groups(arms, pending)) + '.')
     return info
 
 
@@ -1158,7 +1280,7 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
     r0 = A['R0']
     T = {t['key']: t for t in tables}
     parts: list[str] = []
-    parts.append('# LoopUNet FLARE10 结果表（含 R5U）\n')
+    parts.append(f'# LoopUNet FLARE10 结果表（{len(completed)} 个完成模型）\n')
     parts.append(f"生成时间：{snapshot.strftime('%Y-%m-%d %H:%M:%S')}（北京时间） · "
                  f"由 `scripts/analyze_loop_unet_flare10.py` 生成 · "
                  f"数据快照：`{ctx['pending_root']}`\n")
@@ -1173,24 +1295,24 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
                  'Present 只平均真值存在的病例×器官组合。最佳轮取 15 次训练内验证中 `student.mdice` 最高者；'
                  '末轮为第 75 轮 `latest.pth`。评估 JSON 均评估 `latest.pth`。\n')
 
-    # key numbers
-    if 'R5U' in A:
-        a = A['R5U']
-        p_r0 = next((p for p in pairs if p['left'] == 'R5U' and p['right'] == 'R0'), None)
-        p_r2 = next((p for p in pairs if p['left'] == 'R5U' and p['right'] == 'R2'), None)
-        rank_last = sorted(completed, key=lambda k: A[k]['last']['mdice_pct'], reverse=True).index('R5U') + 1
-        rank_best = sorted(completed, key=lambda k: A[k]['best']['mdice_pct'], reverse=True).index('R5U') + 1
-        s = (f"- **R5U**（5-block independent）：末轮 {a['last']['mdice_pct']:.3f}%（{len(completed)} 个模型中第 {rank_last}），"
-             f"最佳轮 {a['best']['round']} 的 {a['best']['mdice_pct']:.3f}%（第 {rank_best}）；"
+    # key numbers: the 5-block arms, each against the arms it is most often compared with
+    by_last = sorted(completed, key=lambda k: A[k]['last']['mdice_pct'], reverse=True)
+    by_best = sorted(completed, key=lambda k: A[k]['best']['mdice_pct'], reverse=True)
+    for arm, refs in (('R5', ('R0', 'R2', 'R4', 'R5U')), ('R5U', ('R0', 'R2'))):
+        if arm not in A:
+            continue
+        a = A[arm]
+        s = (f"- **{arm}**（{arm_depth(arm)}-block {'untied' if arm_is_independent(arm) else 'tied'}）："
+             f"末轮 {a['last']['mdice_pct']:.3f}%（{len(completed)} 个模型中第 {by_last.index(arm) + 1}），"
+             f"最佳轮 {a['best']['round']} 的 {a['best']['mdice_pct']:.3f}%（第 {by_best.index(arm) + 1}）；"
              f"末轮 Present {a['last']['present_pct']:.3f}%，末轮/最佳轮漏检 {a['last']['missed']}/{a['best']['missed']}；"
              f"参数量 {a['params']:,}，训练 {a['train_hours']:.3f} h（R0 的 {a['train_hours'] / r0['train_hours']:.2f}×），"
              f"峰值显存 {a['peak_GiB']:.3f} GiB，末轮损失 {a['last_loss']:.6f}。")
-        if p_r0:
-            s += (f" 相对 R0：{fmt_signed(p_r0['delta_pp'])} pp，95% CI {fmt_ci(*p_r0['ci95_pp'])}"
-                  f"（{p_r0['improved']} 例提升 / {p_r0['worse']} 例下降）。")
-        if p_r2:
-            s += (f" 相对 R2：{fmt_signed(p_r2['delta_pp'])} pp，95% CI {fmt_ci(*p_r2['ci95_pp'])}"
-                  f"（{p_r2['improved']} 例提升 / {p_r2['worse']} 例下降）。")
+        for ref in refs:
+            p = next((p for p in pairs if p['left'] == arm and p['right'] == ref), None)
+            if p:
+                s += (f" 相对 {ref}：{fmt_signed(p['delta_pp'])} pp，95% CI {fmt_ci(*p['ci95_pp'])}"
+                      f"（{p['improved']} 例提升 / {p['worse']} 例下降）。")
         parts.append(s + '\n')
 
     # 1
@@ -1206,27 +1328,51 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
     # dynamic statement for shared vs independent
     sv = {r[0]: r for r in T['shared_vs_independent']['rows']}
     bits = []
-    for d in ('2', '3', '4', '5'):
+    for d in ('2', '3', '4', '5', '6', '7'):
         if d in sv:
             r = sv[d]
             if r[2] != '—':
                 bits.append(f'{d} 步 {r[1]} 末轮 {r[2]}、最佳 {r[3]}、节省参数 {r[4]}')
             else:
                 bits.append(f'{d} 步 {r[1]}：{r[5]}，节省参数 {r[4]}')
+    higher, waiting = [], []
+    for d in range(2, 8):
+        s, u = f'R{d}', f'R{d}U'
+        if s in A and u in A:
+            better = s if A[s]['last']['mdice_pct'] > A[u]['last']['mdice_pct'] else u
+            higher.append(f"{d} 步 {better}（{'共享' if better == s else '独立'}）")
+        else:
+            missing = [a for a in (s, u) if a not in A]
+            waiting.append(f"{d} 步（{'、'.join(a + ' ' + _state(pending['arms'].get(a)) for a in missing)}）")
+    shared_done = [a for a in ('R2', 'R3', 'R4', 'R5', 'R6', 'R7') if a in A]
+    shared_vals = [A[a]['last']['mdice_pct'] for a in shared_done]
+    trend = ''
+    if len(shared_vals) >= 3:
+        monotone = all(x > y for x, y in zip(shared_vals, shared_vals[1:]))
+        trend = (f"共享组已完成 {len(shared_done)} 个深度（2–{arm_depth(shared_done[-1])} 步），末轮 mDice 为 "
+                 + '、'.join(f'{a} {v:.3f}' for a, v in zip(shared_done, shared_vals))
+                 + ('，随深度加深单调下降' if monotone else '')
+                 + f"；最浅与最深相差 {shared_vals[0] - shared_vals[-1]:.3f} pp。")
     parts.append('同深度对照（差值 = 共享 − 独立，单位 pp）：' + '；'.join(bits) + '。'
-                 '两步时共享 R2 略高，三步、四步时独立 R3U/R4U 更高；五步的共享 R5 当前运行中。'
-                 '共享组从两步加深到四步，末轮 mDice 下降 '
-                 + f"{abs(A['R4']['last']['mdice_pct'] - A['R2']['last']['mdice_pct']):.3f}" + ' pp。'
-                 '各组分别训练，无法用这些差值推断固定权重下增加推理步数的效果。\n')
+                 '末轮 mDice 较高的一方：' + '、'.join(higher) + '。' + trend
+                 + ('待完成：' + '、'.join(waiting) + '。' if waiting else '')
+                 + '各组分别训练，无法用这些差值推断固定权重下增加推理步数的效果。\n')
 
     # 2
     parts.append('## 2. 实验设置与计算成本\n')
     parts.append(md_table(T['training_cost']['columns'], T['training_cost']['rows'], T['training_cost']['align']) + '\n')
+    # report['arms'] carries no raw spec: take the flag from the cost table (column 3 is 开 / 关)
+    ckpt_on = [r[0] for r in T['training_cost']['rows'] if r[3] == '开']
+    ckpt_off = [r[0] for r in T['training_cost']['rows'] if r[3] != '开']
     parts.append('时间为各轮 `train_seconds` 之和，排除验证和保存；显存取各轮 `peak_bytes` 最大值，为训练阶段 PyTorch 峰值分配量。'
-                 '设备来自 run stamp。**R4、R4U、R5U（及运行中的 R5）启用激活检查点**，R0、R2、R2U、R3、R3U 未启用，'
-                 '重计算会影响耗时，因此四步/五步模型的训练小时数不能与前几组线性外推。'
-                 'R4/R4U 的峰值显存（6.335/6.534 GiB）明显低于 R3/R3U（13.020/13.156 GiB），也来自激活检查点。'
-                 '训练损失为交叉熵与 Dice Loss 等权平均；所有模型均使用相同 75 轮 × 500 次更新、batch 4、AdamW lr 0.001（poly 0.9）。\n')
+                 '设备来自 run stamp。' + f"**{'、'.join(ckpt_on)} 启用激活检查点**，{'、'.join(ckpt_off)} 未启用，"
+                 '重计算会影响耗时，因此四步及以上模型的训练小时数不能与前几组线性外推。'
+                 + (f"启用检查点的模型峰值显存为 "
+                    + '、'.join(f"{a} {A[a]['peak_GiB']:.3f}" for a in ckpt_on)
+                    + ' GiB，低于三步的 '
+                    + '、'.join(f"{a} {A[a]['peak_GiB']:.3f}" for a in ('R3', 'R3U') if a in A)
+                    + ' GiB。' if ckpt_on and 'R3' in A else '')
+                 + '训练损失为交叉熵与 Dice Loss 等权平均；所有模型均使用相同 75 轮 × 500 次更新、batch 4、AdamW lr 0.001（poly 0.9）。\n')
 
     # 3
     parts.append('## 3. 验证曲线与收敛过程\n')
@@ -1249,7 +1395,8 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
     parts.append('## 4. 分器官表现\n')
     parts.append('器官编号取自 SemiGen 的 `utils/classes.py` 中 `flare22`。器官表使用中文名；图为英文标签。'
                  '每列使用同一检查点，未为不同器官分别挑选轮次。粗体为该行最高分。'
-                 'R5（5-block tied）运行中，未列入；其列与 R5U 的对照将在 R5 完成后由同一脚本自动补入。\n')
+                 + (f"未完成、未列入：{'、'.join(arm + ' ' + _state(info) for arm, info in pending['arms'].items())}。\n"
+                    if pending['arms'] else '计划内的模型已全部列入。\n'))
     for key in ('organ_last', 'organ_best'):
         parts.append('### ' + T[key]['title'] + '\n')
         parts.append(md_table(T[key]['columns'], T[key]['rows'], T[key]['align']) + '\n')
@@ -1264,12 +1411,7 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
 
     # 5
     parts.append('## 5. 推理深度\n')
-    parts.append('同一组权重在不同推理步数下的验证 mDice（`latest.pth`，正常状态）。'
-                 '“训练深度”为训练时的步数；“提前退出”指步数小于训练深度；“训练外推”指步数大于训练深度。'
-                 'R0 为单步基线。延迟与 GFLOPs 为单次 64×128×128 patch 的 `clean_patch_profile`（同 GPU，'
-                 '3 次取中位数，预热后）。共享模型仅在最后一步分类，因此非末步接近 0；'
-                 'R4 在训练外推的偶数步出现部分恢复（T6 71.99、T8 68.46），奇数步仍接近 0；'
-                 'R4U T1–T3、R5U T1–T4 均低于 2.2。R5 计划评估 T1–T10，完成后自动补入。\n')
+    parts.append(inference_depth_summary(A, completed) + '\n')
     parts.append(md_table(T['inference_depth']['columns'], T['inference_depth']['rows'],
                           T['inference_depth']['align']) + '\n')
 
@@ -1284,16 +1426,17 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
         f"{p['left']}−{p['right']} {fmt_signed(p['delta_pp'])} pp {fmt_ci(*p['ci95_pp'])}"
         f"（{p['improved']} 升 / {p['worse']} 降，区间{'排除' if p['excludes_zero'] else '包含'} 0）"
         for p in pairs if (p['left'], p['right']) in
-        [('R5U', 'R0'), ('R5U', 'R2'), ('R5U', 'R2U'), ('R5U', 'R4'), ('R5U', 'R4U'),
-         ('R4', 'R2'), ('R4U', 'R2'), ('R4', 'R2U'), ('R4U', 'R2U'), ('R3', 'R2'), ('R3U', 'R2U'),
-         ('R2', 'R0'), ('R2U', 'R0'), ('R2', 'R2U'), ('R3', 'R3U'), ('R4', 'R4U')]
+        [('R2', 'R0'), ('R5U', 'R0'), ('R5U', 'R2'), ('R5', 'R0'), ('R5', 'R2'), ('R5', 'R4'), ('R5', 'R5U'),
+         ('R5U', 'R2U'), ('R5U', 'R4'), ('R5U', 'R4U'), ('R4', 'R2'), ('R4U', 'R2'), ('R4', 'R2U'),
+         ('R4U', 'R2U'), ('R3', 'R2'), ('R3U', 'R2U'), ('R2U', 'R0'), ('R2', 'R2U'), ('R3', 'R3U'), ('R4', 'R4U')]
     ) + '。\n')
 
     # 7
     parts.append('## 7. 数据来源、哈希与复核\n')
     parts.append('服务器 `10.20.49.124`，以下路径相对于 `/data/lhy_data/SemiGen/checkpoints/LoopUNet/FLARE10/`。'
                  '启动时间来自各组 `run_stamp_logs/LoopUNet/*.log`（北京时间）。'
-                 'R0–R4U 的 run stamp 记录 SemiGen HEAD `83b420d`；R5U 与 R5 记录 `34a342a`。\n')
+                 + '；'.join(f"{'、'.join(group)} 的 run stamp 记录 SemiGen HEAD `{commit}`"
+                            for commit, group in stamp_groups(A, pending)) + '。\n')
     parts.append(md_table(T['data_hashes']['columns'], T['data_hashes']['rows'], T['data_hashes']['align']) + '\n')
     parts.append(f'- labeled 划分 SHA-256：`{EXPECTED_LABELED_SHA}`。\n'
                  f'- val 划分 SHA-256：`{EXPECTED_VAL_SHA}`。\n')
@@ -1310,19 +1453,28 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
                  f'前景体素数跨模型/跨步一致、划分 SHA 一致、'
                  f'{2 * per_arm} 份检查点（每模型 `best.pth` + `latest.pth`）存在且非空、'
                  f'配置/指标/代码哈希与记录快照一致。\n')
+    wt = report['provenance']['working_tree']
+    ev_hash = wt.get('scripts/eval_recurrent_unet_steps.py', {}).get('sha256_12', '—')
+    helper_hash = wt.get('utils/loop_cuda_eval.py', {}).get('sha256_12', '—')
+    cuda_arms = [a for a in completed if a in CUDA_EVAL_ARMS]
     parts.append('哈希列为 SHA-256 前 12 位；训练代码、网络代码、评估代码取各 run 的 `code/` 快照。'
                  '训练代码全部为 `0e27ac50f222`；网络代码深度 ≤3 为 `202ca682652d`、深度 ≥4 为 `c5bfc5a4bb8b`；'
-                 '评估代码快照全部为 `7200c6954e2f`。**注意**：R5U 的评估 JSON 由 SemiGen 工作区中未提交的 CUDA 评估辅助代码产出'
-                 '（修改版 `scripts/eval_recurrent_unet_steps.py`，SHA-256 前 12 位 `4f8f4ebfcff8`；未跟踪的 `utils/loop_cuda_eval.py`，'
-                 '`76bfa223e777`）；R4 的评估在该替换前已启动，使用参考实现。'
-                 '评估代码列仍使用训练快照 `code/loop_inference.py`；R4/R5U 训练深度 mDice 与 metrics 末轮完全一致。未重新加载权重推理。\n')
+                 '评估代码快照全部为 `7200c6954e2f`。'
+                 + (f"**注意**：{'、'.join(cuda_arms)} 的评估 JSON 由 SemiGen 工作区中未提交的 CUDA 评估辅助代码产出"
+                    f"（修改版 `scripts/eval_recurrent_unet_steps.py`，SHA-256 前 12 位 `{ev_hash}`；"
+                    f"未跟踪的 `utils/loop_cuda_eval.py`，`{helper_hash}`）；其余模型使用已提交快照中的参考实现。"
+                    if cuda_arms else '')
+                 + '评估代码列仍使用训练快照 `code/loop_inference.py`；各模型训练深度 mDice 与 metrics 末轮完全一致。'
+                   '未重新加载权重推理。\n')
 
     # 8
     parts.append('## 8. 待完成运行与计划\n')
-    parts.append(f"快照时间：**{pending['snapshot_beijing']}**（北京时间）。R5 仍在训练，进度随时间变化；下表记录该快照时刻。"
-                 '未完成模型不进入第 1–6 节的任何表或图。\n')
+    active = active_pending(pending)
+    parts.append(f"快照时间：**{pending['snapshot_beijing']}**（北京时间）。"
+                 + (f"{'、'.join(arm + ' ' + _state(info) for arm, info in active)}，进度随时间变化；" if active else '')
+                 + '下表记录该快照时刻。未完成模型不进入第 1–6 节的任何表或图。\n')
     if T.get('pending_progress') and T['pending_progress']['rows']:
-        parts.append('### 8.1 R5 进度\n')
+        parts.append('### 8.1 运行中模型进度\n')
         parts.append(md_table(T['pending_progress']['columns'], T['pending_progress']['rows'],
                               T['pending_progress']['align']) + '\n')
     parts.append('### 8.2 排队计划（`plan.txt`）\n')
@@ -1349,34 +1501,56 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
     return '\n'.join(parts)
 
 
+def _organ_delta_note(A, left, right) -> str:
+    """How many organs `left` improves over `right` at the final epoch, with the three largest moves each way."""
+    d = np.array(A[left]['last']['dice_pct']) - np.array(A[right]['last']['dice_pct'])
+    order = np.argsort(d)
+    return (f"{left} 相对 {right} 在 {int((d > 0).sum())}/{N_ORGANS} 个器官上提高；增幅前三："
+            + '、'.join(f'{ORGANS_ZH[i]} {fmt_signed(d[i], 2)}' for i in order[::-1][:3])
+            + '；降幅前三：' + '、'.join(f'{ORGANS_ZH[i]} {fmt_signed(d[i], 2)}' for i in order[:3]) + '。')
+
+
 def build_anomalies(arms, completed, pending, pairs, paired_cases, validation, ctx, snapshot) -> list[str]:
     A = arms
     notes: list[str] = []
     notes.append('所有比较均为同一划分（labeled 10 例、val 20 例）下的单次运行（seed 2026）；'
                  '病例自举 95% 区间只覆盖病例抽样，不覆盖种子间方差，不能据此判断统计显著性。')
-    run_info = pending['arms'].get('R5')
-    if run_info:
-        progress = (f"{run_info.get('completed_epochs', 0)}/75 轮"
-                    + (f"，日志当前 epoch {run_info['log_current_epoch']} iter {run_info['log_current_iter']}/"
-                       f"{run_info['log_iters_per_epoch']}" if 'log_current_epoch' in run_info else ''))
-        notes.append(f"R5（5-block tied）在快照时间 {pending['snapshot_beijing']} 仍在训练（{progress}）；"
-                     "R5 未进入第 1–6 节的任何表或图（仅在第 8 节列出进度），"
-                     "R5−R5U、R5−R0、R5−R2、R5−R4 等配对对比待其完成后由同一脚本自动生成。"
-                     'R6U/R6/R7U/R7 在 plan.txt 中排队。')
-    notes.append('R5U 的评估 JSON 由 SemiGen 工作区中未提交的 CUDA 评估辅助代码产出：'
-                 '修改版 `scripts/eval_recurrent_unet_steps.py`（SHA-256 前 12 位 4f8f4ebfcff8）与未跟踪的 '
-                 '`utils/loop_cuda_eval.py`（76bfa223e777）；R4 的评估在替换前已启动，使用参考实现。'
-                 '评估代码列仍使用训练快照 `code/loop_inference.py`'
-                 '（7200c6954e2f）。所有完成模型（含 R4、R5U）训练深度 mDice 与 metrics 末轮 `student.mdice` 完全一致。')
-    notes.append('R4、R4U、R5U（以及运行中的 R5）启用激活检查点；R0、R2、R2U、R3、R3U 未启用。'
-                 '因此训练小时数受重计算影响，不能与前几组线性外推；R4/R4U 峰值显存（6.335/6.534 GiB）'
-                 '明显低于 R3/R3U（13.020/13.156 GiB）。')
+    active = active_pending(pending)
+    if active:
+        notes.append(f"快照时间 {pending['snapshot_beijing']}，以下模型尚未完成："
+                     + '；'.join(f"{arm} {_state(info)}"
+                                + (f"，日志当前 epoch {info['log_current_epoch']} iter {info['log_current_iter']}/"
+                                   f"{info['log_iters_per_epoch']}" if 'log_current_epoch' in info else '')
+                                for arm, info in active)
+                     + "。它们未进入第 1–6 节的任何表或图（仅在第 8 节列出进度），涉及它们的配对对比待完成后由同一脚本生成。")
+    gaps = _incomplete_pairs(A, pending)
+    if gaps:
+        notes.append('尚未配齐的同深度对比：' + '；'.join(gaps) + '。')
+    waiting = [arm for arm, info in pending['arms'].items()
+               if info['status'] in ('queued', 'not_started', 'starting')]
+    if waiting:
+        notes.append('plan.txt 中排队、尚未开始：' + '、'.join(waiting) + '。')
+    cuda_arms = [a for a in completed if a in CUDA_EVAL_ARMS]
+    if cuda_arms:
+        notes.append(f"{'、'.join(cuda_arms)} 的评估 JSON 由 SemiGen 工作区中未提交的 CUDA 评估辅助代码产出"
+                     '（修改版 `scripts/eval_recurrent_unet_steps.py` 与未跟踪的 `utils/loop_cuda_eval.py`，'
+                     '哈希见第 7 节与 `report.json` 的 `provenance.working_tree`）；其余模型使用已提交快照中的参考实现。'
+                     '评估代码列仍使用训练快照 `code/loop_inference.py`（7200c6954e2f）。'
+                     '所有完成模型训练深度 mDice 与 metrics 末轮 `student.mdice` 完全一致。')
+    ckpt_on = [a for a in completed if A[a]['rep']['meta']['spec'].get('checkpointing')]
+    ckpt_off = [a for a in completed if not A[a]['rep']['meta']['spec'].get('checkpointing')]
+    if ckpt_on:
+        three = {a: A[a]['peak_GiB'] for a in ('R3', 'R3U') if a in A}
+        lower = ('，明显低于 ' + '、'.join(f'{a} {v:.3f}' for a, v in three.items())
+                 if three and all(A[a]['peak_GiB'] < min(three.values()) for a in ckpt_on) else '')
+        notes.append(f"{'、'.join(ckpt_on)} 启用激活检查点；{'、'.join(ckpt_off)} 未启用。"
+                     '因此训练小时数受重计算影响，不能与前几组线性外推；启用检查点的模型峰值显存为 '
+                     + '、'.join(f'{a} {A[a]["peak_GiB"]:.3f}' for a in ckpt_on) + ' GiB' + lower + ' GiB。')
     notes.append('最佳轮分数来自训练日志的 15 次验证；本次未重新加载 `best.pth` 推理。'
                  'eval JSON 只评估 `latest.pth`（第 75 轮，训练深度）；`best.pth`/`latest.pth` 均存在且非空。')
-    notes.append('推理深度：共享模型只在最后一步分类，T1 及非末步接近 0；R4 在训练外推的偶数步部分恢复'
-                 '（T6 71.99、T8 68.46），奇数步仍接近 0；R4U T1–T3（0.99/0.36/2.18）、R5U T1–T4'
-                 '（1.66/1.26/0.62/1.31）均低于 2.2。')
-    key_pairs = [('R5U', 'R0'), ('R5U', 'R2'), ('R5U', 'R2U'), ('R5U', 'R4'), ('R5U', 'R4U'),
+    notes.append('推理深度：' + inference_depth_summary(A, completed))
+    key_pairs = [('R2', 'R0'), ('R5U', 'R0'), ('R5U', 'R2'), ('R5', 'R0'), ('R5', 'R2'), ('R5', 'R4'),
+                 ('R5', 'R5U'), ('R5U', 'R2U'), ('R5U', 'R4'), ('R5U', 'R4U'), ('R5', 'R2U'), ('R5', 'R4U'),
                  ('R4', 'R2'), ('R4U', 'R2'), ('R4', 'R2U'), ('R4U', 'R2U'), ('R3', 'R2'), ('R3U', 'R2U')]
     pieces = []
     for left, right in key_pairs:
@@ -1385,37 +1559,24 @@ def build_anomalies(arms, completed, pending, pairs, paired_cases, validation, c
             pieces.append(f"{left}−{right} {fmt_signed(p['delta_pp'])} pp {fmt_ci(*p['ci95_pp'])}"
                           f"（{p['improved']} 升 / {p['worse']} 降，区间{'排除' if p['excludes_zero'] else '包含'} 0）")
     notes.append('关键配对对比：' + '；'.join(pieces) + '。')
-    if 'R5U' in A:
-        a = A['R5U']
-        # R5U vs R0 and vs R2 organ deltas
-        r0 = A['R0']
-        r2 = A.get('R2')
-        d0 = np.array(a['last']['dice_pct']) - np.array(r0['last']['dice_pct'])
-        order = np.argsort(d0)
-        top = order[::-1][:3]
-        bot = order[:3]
-        txt = (f"R5U 相对 R0 在 {int((d0 > 0).sum())}/13 个器官上提高；增幅前三："
-               + '、'.join(f'{ORGANS_ZH[i]} {fmt_signed(d0[i], 2)}' for i in top)
-               + '；降幅前三：' + '、'.join(f'{ORGANS_ZH[i]} {fmt_signed(d0[i], 2)}' for i in bot) + '。')
-        if r2 is not None:
-            d2 = np.array(a['last']['dice_pct']) - np.array(r2['last']['dice_pct'])
-            o2 = np.argsort(d2)
-            top2, bot2 = o2[::-1][:3], o2[:3]
-            txt += (f" 相对 R2 在 {int((d2 > 0).sum())}/13 个器官上提高；增幅前三："
-                    + '、'.join(f'{ORGANS_ZH[i]} {fmt_signed(d2[i], 2)}' for i in top2)
-                    + '；降幅前三：' + '、'.join(f'{ORGANS_ZH[i]} {fmt_signed(d2[i], 2)}' for i in bot2) + '。')
-        notes.append(txt)
-        notes.append(f"R5U 最佳轮为第 {a['best']['round']} 轮（{a['best']['mdice_pct']:.3f}%），"
-                     f"早于其他模型的最佳轮（第 55/65/70 轮）；最佳减末轮 {a['late']['best_minus_last_pp']:.3f} pp；"
+    for arm, refs in (('R5U', ('R0', 'R2')), ('R5', ('R5U', 'R0'))):
+        if arm not in A or any(r not in A for r in refs):
+            continue
+        a = A[arm]
+        notes.append(' '.join(_organ_delta_note(A, arm, ref) for ref in refs))
+        others = sorted({A[k]['best']['round'] for k in completed if k != arm})
+        earliest = (f"，早于其他模型的最佳轮（第 {'/'.join(map(str, others))} 轮）"
+                    if others and a['best']['round'] < min(others) else '')
+        notes.append(f"{arm} 最佳轮为第 {a['best']['round']} 轮（{a['best']['mdice_pct']:.3f}%）{earliest}；"
+                     f"最佳减末轮 {a['late']['best_minus_last_pp']:.3f} pp；"
                      f"最后 5 个验证点均值 {a['late']['mean_pct']:.3f}%、标准差 {a['late']['sd_pct']:.3f}%；"
-                     f"首次 ≥70% 在第 {a['late']['first_ge70_round']} 轮；末轮/最佳轮漏检均为 {a['last']['missed']}/{a['best']['missed']}。")
-    if 'R5U' in A and 'R0' in A:
-        h5 = float(np.mean(A['R5U']['last']['high_conf_bg_pct']))
-        h0 = float(np.mean(A['R0']['last']['high_conf_bg_pct']))
-        notes.append(f'高置信背景误判率均值（13 个器官的末轮均值）：R5U {h5:.2f}%，R0 {h0:.2f}%；'
-                     f'R2 {float(np.mean(A["R2"]["last"]["high_conf_bg_pct"])):.2f}%，'
-                     f'R4U {float(np.mean(A["R4U"]["last"]["high_conf_bg_pct"])):.2f}%。'
-                     '该指标跨病例累加体素数后计算，低值表示更少的真值器官体素被高置信判为背景。')
+                     f"首次 ≥70% 在第 {a['late']['first_ge70_round']} 轮；"
+                     f"末轮/最佳轮漏检为 {a['last']['missed']}/{a['best']['missed']}。")
+    bg_arms = [a for a in ('R5U', 'R5', 'R0', 'R2', 'R4U') if a in A]
+    if bg_arms:
+        notes.append('高置信背景误判率均值（13 个器官的末轮均值）：'
+                     + '，'.join(f"{a} {float(np.mean(A[a]['last']['high_conf_bg_pct'])):.2f}%" for a in bg_arms)
+                     + '。该指标跨病例累加体素数后计算，低值表示更少的真值器官体素被高置信判为背景。')
     notes.append(f"复核检查共 {validation['n_checks']} 项，全部通过（{len(completed)} 个完成模型）。"
                  f"注意：`best.pth` 未重新加载推理；评估只针对 `latest.pth`；未计算 HD95、独立测试集或多种子方差。")
     return notes
@@ -1455,25 +1616,10 @@ def _fig_footer(fig, text: str, bottom: float = 0.032, y: float = 0.010, size: f
     fig.text(0.008, y, text, fontsize=size, color=MUTED, ha='left', va='bottom')
 
 
-def _pending_r5(pending: dict, snapshot: datetime) -> tuple[bool, str]:
-    info = pending['arms'].get('R5')
-    if not info or info['status'] in ('queued', 'not_started', 'starting'):
-        return False, ''
-    ts = snapshot.strftime('%Y-%m-%d %H:%M')
-    if info['status'] == 'running':
-        prog = f"{info.get('completed_epochs', 0)}/75 epochs"
-        if 'log_current_epoch' in info:
-            prog += f", log epoch {info['log_current_epoch']} iter {info['log_current_iter']}/500"
-        return True, f"R5 (5-block tied) running at {ts} Beijing ({prog}); added when complete"
-    if info['status'] == 'awaiting_eval':
-        return True, f"R5 (5-block tied) finished training at {ts} Beijing; eval pending"
-    return True, f"R5 (5-block tied) {info['status_zh']} at {ts} Beijing"
-
-
 def _scope_note(pending: dict, snapshot: datetime) -> str:
-    flag, note = _pending_r5(pending, snapshot)
     base = 'One seed (2026); case-bootstrap 95% CIs cover case sampling only, not seed variability.'
-    return base + (' ' + note + '.' if flag else ' R5 completed and included.')
+    flag, note = _pending_note(pending, snapshot)
+    return base + (' Not included: ' + note + '.' if flag else ' Every arm of the plan is complete and included.')
 
 
 def fig_validation(arms, completed, pending, snapshot, path: Path) -> None:
@@ -1516,9 +1662,9 @@ def fig_validation(arms, completed, pending, snapshot, path: Path) -> None:
         leg = ax.legend(loc='lower right', ncol=3, framealpha=0.95, fontsize=9.8,
                         handlelength=2.2, columnspacing=1.2, labelspacing=0.35)
         leg.get_frame().set_edgecolor('#dfe5ea')
-    flag, note = _pending_r5(pending, snapshot)
+    flag, note = _pending_note(pending)
     if flag:
-        axes[0, 0].text(0.985, 0.965, 'R5: running, added when complete', transform=axes[0, 0].transAxes,
+        axes[0, 0].text(0.985, 0.965, 'Not included: ' + note, transform=axes[0, 0].transAxes,
                         ha='right', va='top', fontsize=9.2, color=MUTED, style='italic')
     _fig_footer(fig, _scope_note(pending, snapshot))
     fig.savefig(path)
@@ -1569,10 +1715,10 @@ def fig_training(arms, completed, pending, snapshot, path: Path) -> None:
     leg = ax.legend(loc='upper right', ncol=4, framealpha=0.95, fontsize=9.8,
                     handlelength=1.8, columnspacing=1.0, labelspacing=0.3)
     leg.get_frame().set_edgecolor('#dfe5ea')
-    flag, note = _pending_r5(pending, snapshot)
-    if flag:
-        ax.text(0.98, 0.05, '5 steps (R5 − R5U): pending — R5 running', transform=ax.transAxes,
-                ha='right', va='bottom', fontsize=9.4, color=COLORS['R5'],
+    gaps = _incomplete_pairs(arms, pending, zh=False)
+    if gaps:
+        ax.text(0.98, 0.05, 'Incomplete pairs: ' + '; '.join(gaps), transform=ax.transAxes,
+                ha='right', va='bottom', fontsize=9.4, color=MUTED,
                 bbox=dict(facecolor='white', edgecolor='none', alpha=0.85, pad=1.5))
 
     # (d) accuracy against training cost
@@ -1597,15 +1743,18 @@ def fig_training(arms, completed, pending, snapshot, path: Path) -> None:
                     color=COLORS[arm], fontweight='bold')
     max_h = max(a['train_hours'] for a in arms.values())
     ax.set_xlim(0.8, max(9.9, max_h + 0.95))
-    ax.set_ylim(72.3, 77.0)
-    ax.set_yticks([72.5, 73.5, 74.5, 75.5, 76.5])
+    # keep the lowest final score inside the axis (R5 ends below the default 72.3)
+    y_min = min(72.3, np.floor((min(a['last']['mdice_pct'] for a in arms.values()) - 0.45) * 2) / 2)
+    ax.set_ylim(y_min, 77.0)
+    ax.set_yticks([float(v) for v in np.arange(np.ceil(y_min), 77.0 + 1e-9, 1.0)])
     ax.set_xlabel('Training hours')
     ax.set_ylabel('Final mDice (%)')
     _style_axes(ax, 'both')
     _panel_title(ax, 'Training cost vs. final score')
+    flag, note = _pending_note(pending)
     if flag:
-        ax.text(0.02, 0.04, 'R5 (5-block tied): running, added when complete', transform=ax.transAxes,
-                ha='left', va='bottom', fontsize=9.4, color=COLORS['R5'],
+        ax.text(0.02, 0.04, 'Not included: ' + note, transform=ax.transAxes,
+                ha='left', va='bottom', fontsize=9.2, color=MUTED, style='italic',
                 bbox=dict(facecolor='white', edgecolor='none', alpha=0.85, pad=1.5))
     _fig_footer(fig, _scope_note(pending, snapshot))
     fig.savefig(path)
@@ -1652,9 +1801,9 @@ def fig_organs(arms, completed, pending, snapshot, path: Path) -> None:
         s.set_visible(False)
     _panel_title(ax2, 'Change from R0 (pp)')
 
-    flag, note = _pending_r5(pending, snapshot)
+    flag, note = _pending_note(pending)
     foot = ('Final epoch (round 75, latest.pth). '
-            + ('R5 (5-block tied) running: its column is omitted until complete. ' if flag else '')
+            + (f'Not included: {note}. ' if flag else '')
             + 'One seed (2026); case-bootstrap 95% CIs cover case sampling only, not seed variability.')
     _fig_footer(fig, foot)
     fig.savefig(path)
@@ -1694,19 +1843,17 @@ def fig_trajectories(arms, completed, pending, snapshot, path: Path) -> None:
     # legend cell (row 5, middle) and one empty cell
     lax = flat[13]
     lax.axis('off')
-    handles_arm = [a for a in ['R0', 'R2', 'R3', 'R4', 'R5', 'R2U', 'R3U', 'R4U', 'R5U']
-                   if a in completed and (a == 'R0' or not arm_is_independent(a))]
-    handles_arm += [a for a in ['R0', 'R2', 'R3', 'R4', 'R5', 'R2U', 'R3U', 'R4U', 'R5U']
-                    if a in completed and arm_is_independent(a)]
+    handles_arm = [a for a in ARM_ORDER if a in completed and (a == 'R0' or not arm_is_independent(a))]
+    handles_arm += [a for a in ARM_ORDER if a in completed and arm_is_independent(a)]
     handles = [Line2D([0], [0], color=COLORS[a], lw=2.0,
                       ls=(0, (5, 2)) if arm_is_independent(a) else '-') for a in handles_arm]
     leg = lax.legend(handles, handles_arm, title='Model  /  dashed = independent',
                      loc='center', bbox_to_anchor=(0.5, 0.60), ncol=2, frameon=False,
                      fontsize=11.5, handlelength=2.8, columnspacing=1.8, labelspacing=0.6,
                      title_fontsize=11.8)
-    flag, note = _pending_r5(pending, snapshot)
+    flag, note = _pending_note(pending)
     if flag:
-        lax.text(0.5, 0.08, note.replace('; added when complete', '\nadded when complete'),
+        lax.text(0.5, 0.08, ('Not included: ' + note).replace('; ', ';\n'),
                  transform=lax.transAxes, ha='center', va='bottom', fontsize=9.6, color=MUTED)
     flat[14].axis('off')
     _fig_footer(fig, _scope_note(pending, snapshot), bottom=0.022, y=0.006)
@@ -1732,11 +1879,8 @@ def _depth_curve(ax, arm_list, arms, title: str, pending, snapshot, note_y: floa
                             textcoords='offset points', ha='right' if at_edge else 'center', va='bottom',
                             fontsize=9.4, color=color, fontweight='bold')
             elif r['relation'] == 'beyond' and v >= 5:
-                # high beyond-training values sit below the point; stagger R4/R5 horizontally
-                if v >= 40:
-                    dx, dy = (8, -12) if (arm != 'R5' and r['step'] != max_step) else (-8, -12)
-                else:
-                    dx, dy = 0, 9
+                # high beyond-training values sit below the point (one step apart is wide enough for the labels)
+                dx, dy = 0, -12 if v >= 40 else 9
                 ax.annotate(f"T{r['step']} {v:.2f}", (r['step'], v), xytext=(dx, dy),
                             textcoords='offset points', ha='center', va='top' if dy < 0 else 'bottom',
                             fontsize=9.2, color=color)
@@ -1752,9 +1896,9 @@ def _depth_curve(ax, arm_list, arms, title: str, pending, snapshot, note_y: floa
     ax.set_ylabel('Validation mDice (%)')
     _style_axes(ax, 'y')
     _panel_title(ax, title)
-    flag, _ = _pending_r5(pending, snapshot)
-    if flag:
-        ax.text(0.985, note_y, 'R5: running — T1–T10 pending', transform=ax.transAxes,
+    note = _pending_eval_text(pending)
+    if note:
+        ax.text(0.985, note_y, note, transform=ax.transAxes,
                 ha='right', va='top', fontsize=9.2, color=MUTED, style='italic')
 
 
@@ -1800,11 +1944,10 @@ def _depth_bar_panel(ax, groups, arms, title: str, pending, snapshot, pending_te
     ax.set_ylabel('Validation mDice (%, log scale)')
     _style_axes(ax, 'y')
     _panel_title(ax, title)
-    flag, _ = _pending_r5(pending, snapshot)
-    if flag:
-        ax.annotate(pending_text, xy=(1.0, 1.0), xycoords='axes fraction', xytext=(0, 9),
-                    textcoords='offset points', ha='right', va='bottom',
-                    fontsize=9.2, color=MUTED, style='italic')
+    if pending_text:
+        # inside the axes: above it the text would run into the panel title
+        ax.text(0.985, 0.975, pending_text, transform=ax.transAxes,
+                ha='right', va='top', fontsize=9.2, color=MUTED, style='italic')
 
 
 def fig_inference_depth(arms, completed, pending, snapshot, path: Path) -> None:
@@ -1817,18 +1960,14 @@ def fig_inference_depth(arms, completed, pending, snapshot, path: Path) -> None:
                  pending, snapshot, note_y=0.60)
     beyond = [(a, list(range(arm_depth(a), max(r['step'] for r in arms[a]['inference_depth']) + 1)))
               for a in shared if max(r['step'] for r in arms[a]['inference_depth']) > arm_depth(a)]
-    if 'R5' in arms:
-        beyond = [(a, list(range(arm_depth(a), 11))) if a == 'R5' else g for a, g in beyond]
     _depth_bar_panel(axes[1, 0], beyond, arms,
                      '(c) Beyond training: collapse (log scale; * = trained depth)',
-                     pending, snapshot, 'R5: T6–T10 pending')
+                     pending, snapshot, _pending_eval_text(pending, 'beyond'))
     early = [(a, list(range(1, arm_depth(a) + 1))) for a in shared] + \
             [(a, list(range(1, arm_depth(a) + 1))) for a in indep]
-    if 'R5' in arms:
-        early = [(a, list(range(1, 6))) if a == 'R5' else g for a, g in early]
     _depth_bar_panel(axes[1, 1], early, arms,
                      '(d) Early exits: collapse (log scale; * = trained depth)',
-                     pending, snapshot, 'R5: T1–T4 pending')
+                     pending, snapshot, _pending_eval_text(pending, 'early'))
     fig.suptitle('Inference depth: trained, early-exit and beyond-training steps (latest.pth, final epoch)',
                  fontweight='bold', fontsize=15.5)
     _fig_footer(fig, _scope_note(pending, snapshot))
@@ -1883,11 +2022,12 @@ def fig_paired_cases(arms, completed, pending, pairs, paired_cases, snapshot, pa
                 bbox=dict(facecolor='white', edgecolor='none', alpha=0.86, pad=2.0))
     fig.suptitle('Per-case paired differences at the trained depth (blue = left better, red = left worse)',
                  fontweight='bold', fontsize=15.5)
-    flag, _ = _pending_r5(pending, snapshot)
     foot = ('Bars = left − right per validation case; dashed = mean; band = 95% case-bootstrap CI '
             '(5,000 resamples, seed 2026). Cases ordered by R0 T1 case mDice (hardest first); common y-axis.\n'
-            'One seed (2026): intervals cover case sampling only, not seed variability.'
-            + (' R5−R5U case deltas pending (R5 running).' if flag else ''))
+            'One seed (2026): intervals cover case sampling only, not seed variability.')
+    gaps = _incomplete_pairs(arms, pending, zh=False)
+    if gaps:
+        foot += ' Same-depth pairs still missing: ' + '; '.join(gaps) + '.'
     _fig_footer(fig, foot, bottom=0.050, y=0.008, size=8.8)
     fig.savefig(path)
     plt.close(fig)
@@ -2054,7 +2194,7 @@ def main(argv=None):
     report['anomalies'] = anomalies
     report['pairs'] = pairs
     report['paired_cases'] = paired_cases
-    report['provenance'] = build_provenance(args, arms, completed)
+    report['provenance'] = build_provenance(args, arms, completed, pending)
 
     report_path = args.out / 'report.json'
     tables_path = args.out / 'tables.md'
@@ -2073,7 +2213,7 @@ def main(argv=None):
             print(f"figure {name}: {meta['width']}x{meta['height']} px, {meta['bytes']} bytes")
     print(f"Completed arms: {', '.join(completed)}")
     print('Pending: ' + ', '.join(f"{k} ({v['status']})" for k, v in pending['arms'].items()))
-    print(f"Pairs: {len(pairs)}; paired cases: {len(paired_cases)}; R5 progress snapshot: {pending['snapshot_beijing']}")
+    print(f"Pairs: {len(pairs)}; paired cases: {len(paired_cases)}; snapshot: {pending['snapshot_beijing']}")
     return 0
 
 
