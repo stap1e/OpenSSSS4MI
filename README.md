@@ -46,7 +46,7 @@ At an initial scale of 8, the A3 probe accepted 66% of voxels over the first 25 
 
 ![Supervised LoopUNet unrolled over two passes and selected FLARE10 validation results.](docs/figures/paper/05-loopunet.svg)
 
-The direct recurrent variant passes decoder features to the next encoder. Shared R2 and untied R2U are two-pass models. The supervised FLARE10 records give 76.319% and 75.794% validation mDice at epoch 75 for seed 2026. These IDs belong to LoopUNet, independently of GradPath. [All eight recorded runs](docs/loop_unet_flare10_results.md) · [Architecture](docs/recurrent_unet_supervised.md)
+The direct recurrent variant passes decoder features to the next encoder. Shared R2 and untied R2U are two-pass models. The supervised FLARE10 records give 76.319% and 75.794% validation mDice at epoch 75 for seed 2026. These IDs belong to LoopUNet, independently of GradPath. [All nine recorded runs](docs/loop_unet_flare10_results.md) · [Architecture](docs/recurrent_unet_supervised.md)
 
 </details>
 
