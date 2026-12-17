@@ -9,11 +9,11 @@ A research-oriented PyTorch framework for 3D multi-organ segmentation, controlle
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![PyTorch 2.x](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)
 ![3D segmentation](https://img.shields.io/badge/Task-3D%20Segmentation-087F70?style=flat-square)
-![Research tracks](https://img.shields.io/badge/Research-7%20Tracks-7453B8?style=flat-square)
+![Research tracks](https://img.shields.io/badge/Research-10%20Tracks-7453B8?style=flat-square)
 
 [Quick start](#quick-start) · [Research atlas](#research-atlas) · [Datasets](#dataset-preparation) · [Reproducibility](#reproducibility) · [中文实验手册](docs/research_guide_zh.md)
 
-<img src="docs/figures/overview.svg" alt="OpenSSSS4MI research atlas: foundation and seven independent research tracks" width="100%" />
+<img src="docs/figures/overview.svg" alt="OpenSSSS4MI research atlas: foundation and ten independent research tracks" width="100%" />
 
 </div>
 
@@ -23,8 +23,8 @@ OpenSSSS4MI investigates **what unlabeled data contributes to 3D segmentation**,
 
 | Foundation | Research | Evaluation |
 | :--- | :--- | :--- |
-| 3D U-Net; EMA FixMatch, CPS, NoTS | Gradient routing, target semantics, stochastic dynamics, voxel selection, recurrent depth | Sliding-window Dice/HD95; paired experiments; logs and checkpoint analysis |
-| AMOS, FLARE22, Synapse | Seven focused research tracks | Reference and fast execution protocols |
+| 3D U-Net; EMA FixMatch, CPS, NoTS | Gradient routing, target semantics, stochastic dynamics, voxel selection, recurrent depth, classification heads | Sliding-window Dice/HD95; paired experiments; logs and checkpoint analysis |
+| AMOS, FLARE22, Synapse | Ten focused research tracks | Reference and fast execution protocols |
 
 > **Scope.** This repository supplies code, example configurations and analysis tools. Training datasets, pretrained weights and historical experiment outputs are not bundled. No benchmark ranking or performance gain is claimed here. Example YAML files are smoke-test settings, not full training recipes.
 
@@ -112,15 +112,64 @@ Review the launchers' GPU selection, memory thresholds, NUMA binding and path as
 | **ThreshGuide** | Can organ-specific thresholds improve selection? | [training](semi/ThreshGuide.py) · [calibration](semi/thresholds.py) |
 | **Voxel Detox** | Which voxel-level updates should be suppressed? | [training](semi/FixMatch_detox.py) · [weighting](semi/experiments/common/voxel_detox.py) |
 | **LoopUNet** | What is the contribution of recurrence versus capacity? | [training](methods/LoopUNet.py) · [model](models/recurrent_unet_3d.py) · [FLARE10 results](docs/loop_unet_flare10_results.md) |
+| **SCD-Head** | Can confidence be separated from feature and class-weight norms? | [FixMatchSCD](semi/FixMatchSCD.py) · [launcher](scripts/run_scd_head_ablation.sh) · [protocol](docs/SCD_HEAD_STAGE1_EXPERIMENTS.md) |
+| **MoE-Head** | Does input-dependent fusion of several linear heads beat a plain average? | [FixMatchMoE](semi/FixMatchMoE.py) · [MoEHead](models/moe_head.py) · [launcher](scripts/run_moe_head_ablation.sh) · [design](docs/MOE_HEAD_EXPERIMENT_DESIGN.md) |
+| **CIGG** | Does the classifier distort the unlabeled gradient systematically? | [FixMatchCIGG](semi/FixMatchCIGG.py) · [treatment](utils/cigg.py) · [launcher](scripts/run_cigg_ablation.sh) · [experiment](docs/CIGG_EXPERIMENTS.md) |
 
 ### Classification head experiments
 
-The default [`unet_3D_wtcls`](models/model.py) uses one biased 1×1×1 convolution. Both training entries below keep that model when `--head` is omitted. The ablation scripts select each arm explicitly.
+Three paired studies on the classifier of [`unet_3D_wtcls`](models/model.py): one biased 1×1×1 convolution on the 16-channel decoder features. SCD-Head changes the head's functional form, MoE-Head replaces the single head by several, and CIGG keeps the forward pass and treats the gradient that the unlabeled loss sends back through the head. In every study, arms of the same seed start from the same encoder, decoder and class weights; data order, augmentation, AMP, AdamW, poly LR, EMA and validation come from the shared loop. The SCD and MoE entries build the plain head when `--head` is omitted; the launchers select each arm explicitly. None of the three has a completed full training run yet.
 
-| Study | Baseline | Explicit alternatives | Resources |
+| Study | Question | Arms | Documents and code |
 |---|---|---|---|
-| SCD-Head | `linear` (A0) | `w_norm_linear`, `scd_fixed`, `scd` | [Scale probe and protocol](docs/SCD_HEAD_STAGE1_EXPERIMENTS.md) · [Training](semi/FixMatchSCD.py) · [Launcher](scripts/run_scd_head_ablation.sh) |
-| MoE-Head | `single` (H0) | `avg`, `concat`, `split`, `adaptive` | [Design](docs/MOE_HEAD_EXPERIMENT_DESIGN.md) · [Record](docs/MOE_HEAD_EXPERIMENT_RECORD.md) · [Guide](docs/research_guide_zh.md#moe-head) · [Model](models/moe_head.py) · [Training](semi/FixMatchMoE.py) · [Launcher](scripts/run_moe_head_ablation.sh) |
+| **SCD-Head** | Can confidence be separated from feature and class-weight norms? | A0 `linear` → A1 `w_norm_linear`, A2 `scd_fixed`, A3 `scd` | [Scale probe and protocol](docs/SCD_HEAD_STAGE1_EXPERIMENTS.md) · [Training](semi/FixMatchSCD.py) · [Launcher](scripts/run_scd_head_ablation.sh) |
+| **MoE-Head** | Does input-dependent fusion of several linear heads beat a plain average? | H0 `single` → `avg`, `concat`, `split`, `adaptive`, plus auxiliary arms | [Design](docs/MOE_HEAD_EXPERIMENT_DESIGN.md) · [Record](docs/MOE_HEAD_EXPERIMENT_RECORD.md) · [Guide](docs/research_guide_zh.md#moe-head) · [Model](models/moe_head.py) · [Training](semi/FixMatchMoE.py) · [Launcher](scripts/run_moe_head_ablation.sh) |
+| **CIGG** | Does the classifier distort the unlabeled gradient systematically? | B0 `original` → B1 `norm`, B2 `precond`, B3 `precond_match` | [Experiment and diagnostics](docs/CIGG_EXPERIMENTS.md) · [Guide](docs/research_guide_zh.md#cigg) · [Treatment](utils/cigg.py) · [Training](semi/FixMatchCIGG.py) · [Launcher](scripts/run_cigg_ablation.sh) |
+
+The three diagrams come from the same [renderer](scripts/render_research_diagrams.py) as the atlas figures and are editable in diagrams.net as a [three-page Draw.io source](docs/figures/classification_heads.drawio).
+
+#### SCD-Head — confidence versus norms
+
+<img src="docs/figures/scd-head.svg" alt="SCD-Head: the shared pipeline, what each of the four heads lets into the logit, and the acceptance-rate check" width="100%" />
+
+| Arm | `--head` | Logit at voxel i, class c | What changes |
+| :--- | :--- | :--- | :--- |
+| A0 | `linear` | `w_cᵀ f_i + b_c` | Control: FixMatch's own head |
+| A1 | `w_norm_linear` | `w_cᵀ f_i / ‖w_c‖ + b_c` | Class-weight norm removed |
+| A2 | `scd_fixed` | `s · cos(w_c, f_i)`, `s` fixed | Feature norm and bias removed |
+| A3 | `scd` | same, `s` learned and kept positive | Scale adapts |
+
+FixMatch accepts a pseudo-label at a fixed confidence (0.95 on FLARE10). With a linear head that confidence can be raised by growing `‖f_i‖` or `‖w_c‖` without changing any direction. The cosine head bounds every logit by `s`, so a voxel's confidence depends only on the angle between its feature and the class weight. The learned `s` remains a global channel for confidence, which is why it is logged next to the acceptance rate.
+
+Read the arms in order and do not over-attribute: A0→A1 removes the class-weight norm; A1→A2 removes three things at once (feature norm, bias, fixed scale); A2→A3 lets the scale adapt. Changing the head also changes how many voxels clear the threshold, so compare arms at a matched acceptance rate before crediting the structure, and start A2 and A3 at `--scd_scale_init 8` (a larger scale lets the random initial head accept voxels). The scale probe covers only the first 150–250 iterations; no full training has been run.
+
+#### MoE-Head — several heads, fixed or input-dependent fusion
+
+<img src="docs/figures/moe-head.svg" alt="MoE-Head: four linear heads on the decoder features, the fusion arms, per-voxel gating and the routing checks" width="100%" />
+
+| Arm | `--head` | Fusion | Question |
+| :--- | :--- | :--- | :--- |
+| H0 | `single` | `W₀ f + b₀` | Baseline: FixMatch's own head |
+| H1 | `avg` | `(1/√K) Σ_k z_k` | Does averaging K heads already help? |
+| H2 | `concat` | Linear combiner on `[z₁ … z_K]` | Does a learned class × head combination help? |
+| H3 | `split` | K channel groups, classified and summed | Are the 16 channels redundant? |
+| H4 | `adaptive` | `√K Σ_k α_k(f) z_k`, `α = softmax((Uf + c)/τ)` per voxel | Does input-dependent gating help? |
+| H5 | `adaptive` + auxiliaries | H4 plus weight-diversity and load-balance losses | Do the regularisers help? |
+
+`z_k = W_k f + b_k` are K = 4 linear heads on the same decoder features; the FixMatch losses are unchanged. A fixed output factor keeps the initial logit variance equal to the single head, so the 0.95 gate accepts comparable voxels in every arm at step 0; it does not change the function class. With a zero-initialised gate `α ≡ 1/K`, H4 starts as the same function as H1 on the same experts, so **H4 − H1 isolates what the gate learns**, H2 − H1 the combiner and H1 − H0 the averaging itself. Whether heads take different roles is a separate mechanism question, answered by a routing probe (does `α` change when voxels are shuffled; do the experts stay distinct) and by per-epoch routing diagnostics: roles are emergent, not assigned, and a Dice gain is not evidence of specialisation. Auxiliary arms require `--protocol fast`, and their weights are frozen from smoke tests. No full training has been run.
+
+#### CIGG — gradient geometry of the unlabeled loss
+
+<img src="docs/figures/cigg.svg" alt="CIGG: where the unlabeled feature gradient comes from, its four treatments, and what stays unchanged" width="100%" />
+
+| Arm | `--u_grad_mode` | Gradient of the unlabeled loss at the decoder features | Question |
+| :--- | :--- | :--- | :--- |
+| B0 | `original` | `Wᵀ e` | Control: FixMatch's own gradient |
+| B1 | `norm` | `Wᵀ e / ‖Wᵀ e‖` | What changes if only the norm is touched? |
+| B2 | `precond` | `Ŵᵀ A e`, `A = (Ŵ Ŵᵀ + εI)^(−1/2)` | Does class-space preconditioning help? |
+| B3 | `precond_match` | `Ŵᵀ A e` rescaled to B0's norm at every voxel | Direction, or just a different step size? |
+
+`e = ∂L_U/∂z_u` is the error the unlabeled loss leaves at the strong-view logits, and `g_f = Wᵀ e` is how FixMatch maps it into the features; correlated class directions or unequal weight norms make that map anisotropic. CIGG replaces only this gradient, through a hook on the student's classifier: forward predictions, the supervised gradient and the classifier's own gradient stay bit-identical to FixMatch, and B0 reproduces the fast-protocol step exactly. `A` is a candidate preconditioner with ridge `--cigg_eps`, not a natural gradient, and its premise has to be checked first: read B0's diagnostics (the cosine between the original and the preconditioned gradient, and the ratio of unlabeled to supervised gradient norms) and stop if the preconditioning barely turns the gradient. Fast protocol only. No full training has been run.
 
 ### Shared foundation · FixMatch
 
