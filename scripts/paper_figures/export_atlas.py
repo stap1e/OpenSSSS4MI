@@ -1,4 +1,4 @@
-"""Write the single-file atlas: docs/index.html with every figure, Draw.io book and guide embedded.
+"""Write the single-file atlas: docs/index.html with every figure, Draw.io book and Chinese guide embedded.
 usage: python scripts/paper_figures/export_atlas.py [OUT_HTML]   (default: build/OpenSSSS4MI-atlas.html)"""
 from pathlib import Path
 import argparse
@@ -38,6 +38,10 @@ def export(out):
         data=base64.b64encode((DOCS/name).read_bytes()).decode('ascii')
         text=replace_once(text,f'<a id="{ident}" href="{name}">',
                           f'<a id="{ident}" download="{name}" href="data:text/markdown;base64,{data}">')
+    # The no-JavaScript fallback points at the figure guide; it travels inside the file as well.
+    data=base64.b64encode((DOCS/'paper_atlas_zh.md').read_bytes()).decode('ascii')
+    text=replace_once(text,'<a href="paper_atlas_zh.md">',
+                      f'<a download="paper_atlas_zh.md" href="data:text/markdown;base64,{data}">')
     # With assets present, this line would send the two guides back to GitHub.
     text=replace_once(text,"\nif(Object.keys(assets).length)for(const s of ['#guide','#setup'])"
                            "$(s).href=repo+'docs/'+$(s).getAttribute('href');",'')

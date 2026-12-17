@@ -52,7 +52,8 @@ def test_single_file_atlas(tmp_path):
     viewer = (ROOT / "docs/index.html").read_text(encoding="utf8")
     assert embedded == len(pages(viewer, "papers")) + len(pages(viewer, "flows")) + 3
     assert text.count("data:image/svg+xml;base64,") + text.count("data:application/octet-stream;base64,") == embedded
-    assert text.count("data:text/markdown;base64,") == 2 and "assets={};" not in text
+    assert text.count("data:text/markdown;base64,") == 3 and "assets={};" not in text
+    assert 'href="paper_atlas_zh.md"' not in text
     assert "src=\"figures/" not in text and "$(s).href=repo" not in text
     for key in KEYS:
         assert f"figures/paper/{key}.svg\":" in text
