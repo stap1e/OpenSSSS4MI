@@ -1,37 +1,118 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenSSSS4MI · Research Atlas</title>
-<meta name="description" content="Navigate 3D medical segmentation research tracks, methods and reproducibility documentation.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenSSSS4MI · 研究图册</title>
 <style>
-:root{color-scheme:light;--ink:#172b45;--muted:#526780;--line:#dce5ee;--blue:#2563eb;--teal:#087f70;--bg:#f5f8fc;--panel:#fff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:#1656ba;text-underline-offset:3px}a:hover{color:#087f70}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #258be2;outline-offset:3px}header{background:#142b47;color:#fff}nav,.wrap{max-width:1200px;margin:auto;padding:0 28px}nav{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:68px;border-bottom:1px solid #36516d}nav strong{letter-spacing:.03em}nav a{color:#d0e0f0;font-size:14px}nav .links{display:flex;gap:20px;flex-wrap:wrap}.hero{padding:52px 0 42px;display:grid;grid-template-columns:1.55fr 1fr;gap:36px;align-items:center}.eyebrow{font-weight:700;letter-spacing:.13em;text-transform:uppercase;font-size:12px;color:#87c4f6}h1{font-size:clamp(34px,5vw,58px);line-height:1.08;letter-spacing:-.04em;margin:12px 0 18px}.hero p{color:#d0e0f0;max-width:660px;font-size:17px}.hero a.cta{display:inline-block;background:#e8f2ff;color:#142b47;border-radius:8px;padding:10px 16px;font-weight:650;text-decoration:none;margin-top:10px}.hero-note{border-left:2px solid #69b6c9;padding-left:24px;color:#d0e0f0}.hero-note strong{display:block;color:#fff;font-size:22px}.hero-note small{display:block;margin-top:18px}.main{padding-top:32px;padding-bottom:56px}.section-heading{display:flex;justify-content:space-between;align-items:end;gap:20px;margin:30px 0 14px}h2{font-size:26px;line-height:1.25;margin:0;letter-spacing:-.025em}.section-heading p{margin:6px 0 0;color:var(--muted)}.figure{padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:16px}.figure img{width:100%;display:block}.search{width:min(100%,320px);padding:10px 12px;font:inherit;border:1px solid #b9c7d5;border-radius:8px;background:#fff;color:var(--ink)}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.track{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:19px;display:flex;flex-direction:column;min-height:190px}.track[hidden]{display:none}.track .index{font-size:12px;font-weight:700;letter-spacing:.09em;color:var(--teal)}.track h3{font-size:21px;line-height:1.2;letter-spacing:-.02em;margin:9px 0}.track p{color:var(--muted);margin:0 0 14px}.track .actions{margin-top:auto;display:flex;gap:12px;flex-wrap:wrap;font-size:13px;font-weight:650}.track button{background:none;color:#1656ba;border:0;padding:0;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.viewer{margin:18px 0}.viewer figcaption{padding:10px 8px 2px;color:var(--muted)}.empty{padding:16px;color:var(--muted)}.bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:12px}.bottom article{padding:18px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.bottom h3{margin:0 0 8px;font-size:17px}.bottom p{margin:0;color:var(--muted)}footer{border-top:1px solid var(--line);color:var(--muted);padding:20px 0 30px;font-size:13px}.sr-only{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden}@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{grid-template-columns:1fr}.hero-note{display:none}.bottom{grid-template-columns:1fr}}@media(max-width:540px){nav,.wrap{padding-left:16px;padding-right:16px}nav{align-items:start;flex-direction:column;padding-top:12px;padding-bottom:12px;gap:5px}.hero{padding:32px 0}.grid{grid-template-columns:1fr}.section-heading{align-items:start;flex-direction:column}.search{width:100%}.figure{padding:4px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
-</style>
-</head>
+*{box-sizing:border-box}body{margin:0;background:#f5f8fb;color:#182e47;font:16px/1.65 Arial,"Microsoft YaHei","Noto Sans CJK SC",sans-serif;--ink:#172d48;--muted:#516882;--accent:#126459;--rule:#d8e1eb}
+button,a,select{font:inherit;cursor:pointer}button,a{color:inherit}a{text-decoration:none}a:hover{text-decoration:underline}button{background:none;border:0}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #4c92d8;outline-offset:4px}header{background:var(--ink);color:white}header>div,main,footer{width:94%;max-width:1440px;margin:auto}header>div,.row,.tabs,.action,.pager,.brand{display:flex;align-items:center;gap:16px}header>div,.row{justify-content:space-between}header>div{height:72px}.brand{font-size:22px;font-weight:710;letter-spacing:-.7px;gap:10px}.brand span{color:#b7ccde;font-size:14px;letter-spacing:2px;font-weight:500;border-left:1px solid #668399;padding-left:18px;margin-left:9px}.tabs{gap:26px;color:#d3ddea;font-size:15px}.tabs button{padding:23px 1px 19px;border-bottom:4px solid transparent}.tabs button[aria-pressed=true]{color:#fff;border-color:#71dec7}.tabs b{font:13px ui-monospace,monospace;color:#9ddfd4}
+main{padding:34px 0 16px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px}aside{padding-top:4px}small,.eyebrow{font:600 12px/1.5 ui-monospace,monospace;color:#497186;letter-spacing:1.5px}.eyebrow{color:var(--accent)}nav{margin-top:16px}nav button{display:flex;gap:14px;text-align:left;width:100%;border-radius:9px;align-items:center;padding:14px 11px;font-size:16px;margin:4px 0;font-weight:550;line-height:1.35}nav button:hover{background:#e9eff5}nav button[aria-current=true]{background:#d8efe9;color:#09574d}nav span{color:#647c94;font:14px ui-monospace,monospace}nav [aria-current] span{color:#107665}aside p{margin-top:28px;padding:18px 5px;border-top:1px solid var(--rule);color:var(--muted);font-size:14px}article{min-width:0}h1{margin:5px 0 0;font-size:clamp(24px,2.25vw,36px);line-height:1.35;letter-spacing:-.65px}.action{gap:8px;flex-shrink:0}.action a,.action button,.pager button,select,.mobile-nav button{font-size:14px;background:white;border:1px solid var(--rule);border-radius:7px;padding:8px 13px;font-weight:540}.action a.primary{background:#126459;color:#fff;border-color:#126459}.action button:hover,.pager button:hover{background:#e7f1f2}
+figure{margin:21px 0 0;background:#fff;border:1px solid var(--rule);border-radius:14px;box-shadow:0 4px 9px #28476406;overflow:hidden}#pane{overflow:auto;padding:10px}img{display:block;width:100%;height:auto}figcaption{padding:17px 23px 20px;border-top:1px solid #e3eaf1;font-size:16px;line-height:1.85}figcaption strong{color:#0e6058;margin-right:10px}#tag{background:#e8f3f0;color:#145d54;padding:4px 8px;border-radius:5px;font-size:13px;margin-right:9px}#links{margin-top:12px;font-size:14px;color:#1b609d}#links a{margin-right:17px;display:inline-block;text-decoration:underline;text-underline-offset:3px}#bottom{margin-top:15px;gap:10px}.pager{gap:8px}.pager b{min-width:56px;text-align:center;font:15px ui-monospace,monospace}footer{border-top:1px solid var(--rule);font-size:13px;color:var(--muted);padding:18px 0 25px}.mobile-nav{display:none}#hint{font-size:14px;color:var(--muted)}
+@media(max-width:1080px){main{grid-template-columns:186px minmax(0,1fr);gap:18px}nav button{font-size:15px;gap:9px}.action a,.action button{padding:7px 9px}.row{flex-wrap:wrap;gap:11px}#hint{display:none}}
+@media(max-width:845px){aside{display:none}main{display:block;padding-top:18px}.mobile-nav{display:flex;justify-content:space-between;gap:8px;margin-bottom:18px}select{flex:1;min-width:0;color:var(--ink);padding:11px 12px}.brand span{display:none}.brand{font-size:19px}.tabs{gap:15px;font-size:14px}.tabs b{display:none}header>div{height:62px}.tabs button{padding:19px 0 15px}figure{margin-top:14px}figcaption{padding:14px 16px;font-size:15px}#pane{padding:2px}h1{font-size:25px}#bottom{justify-content:flex-end}header>div,main,footer{width:94%}}
+@media(max-width:390px){.brand{font-size:16px}.brand svg{width:25px}.tabs{gap:10px;font-size:13px}.action a,.action button{font-size:13px;padding:7px}.action{gap:6px}}
+@media print{header,aside,footer,.action,#bottom,.mobile-nav,#links{display:none}main{display:block;width:100%;padding:0}figure{break-inside:avoid}#pane img{width:100%!important;min-width:0!important}}
+@supports not (aspect-ratio:1/1){.tabs>button+button{margin-left:15px}.brand svg,nav span{margin-right:10px}.mobile-nav button,.action>*+*,.pager>*+*{margin-left:8px}.action{margin-top:6px}}
+</style></head>
 <body>
-<header><nav><strong>OpenSSSS4MI</strong><div class="links"><a href="#atlas">Atlas</a><a href="#tracks">Research tracks</a><a href="#reproduce">Reproduce</a><a href="https://github.com/stap1e/OpenSSSS4MI">GitHub ↗</a></div></nav><div class="wrap hero"><div><div class="eyebrow">3D medical imaging · Research framework</div><h1>Understand what<br>unlabeled data learns.</h1><p>A shared segmentation foundation with independent experiments on gradient routing, pseudo-label mechanisms, stochastic dynamics, recurrent computation and classification heads.</p><a class="cta" href="#tracks">Explore the research tracks</a></div><aside class="hero-note"><strong>10 research tracks</strong>3 benchmarks · 13 editable diagrams<small>Implementation atlas, not a benchmark leaderboard. No training results are implied by this overview; per-track results are linked separately.</small></aside></div></header>
-<main class="wrap main">
-<section id="atlas"><div class="section-heading"><div><h2>Research atlas</h2><p>One foundation, independent research questions.</p></div><div><a href="figures/research.drawio" download>Download editable Draw.io</a> · <a href="figures/classification_heads.drawio" download>Head-study Draw.io</a></div></div><div class="figure"><img src="figures/overview.svg" alt="Research atlas diagram: foundation, mechanism tracks, methods and classifier studies"></div></section>
-<section id="tracks"><div class="section-heading"><div><h2>Explore the methods</h2><p>Choose a question, then inspect its code and diagram.</p></div><div><label for="filter" class="sr-only">Filter research tracks</label><input id="filter" class="search" type="search" placeholder="Filter by method or topic"></div></div>
-<div class="grid" id="track-grid">
-<article class="track"><span class="index">00 / FOUNDATION</span><h3>FixMatch</h3><p>EMA teacher, weak/strong consistency, and the shared supervised training protocol.</p><div class="actions"><button data-figure="fixmatch" data-title="FixMatch">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/semi/FixMatch.py">Code ↗</a></div></article>
-<article class="track"><span class="index">01 / GRADIENTS</span><h3>GradPath</h3><p>Isolate U gradients to the feature network or classifier using R0/R1/R2.</p><div class="actions"><button data-figure="gradpath" data-title="FixMatch GradPath">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/semi/FixMatchGradPath.py">Code ↗</a></div></article>
-<article class="track"><span class="index">02 / MECHANISM</span><h3>U-Gain</h3><p>Disentangle target semantics, gradient direction and unsupervised dose.</p><div class="actions"><button data-figure="u-gain" data-title="U-Gain">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/semi/experiments/train_u_gain.py">Code ↗</a></div></article>
-<article class="track"><span class="index">03 / DYNAMICS</span><h3>SGDyna</h3><p>Compare stochastic gradient statistics and same-state counterfactual AdamW updates.</p><div class="actions"><button data-figure="sgdyna" data-title="SGDyna">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/semi/experiments/sgdyna_harness.py">Code ↗</a></div></article>
-<article class="track"><span class="index">04 / DIAGNOSTICS</span><h3>Foreground Erosion</h3><p>Track foreground/background prediction transitions between aligned checkpoints.</p><div class="actions"><button data-figure="erosion" data-title="Foreground Erosion">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/invest/probe_train_h5.py">Code ↗</a></div></article>
-<article class="track"><span class="index">05 / CALIBRATION</span><h3>ThreshGuide</h3><p>Use labeled evidence to calibrate class-specific pseudo-label thresholds.</p><div class="actions"><button data-figure="threshguide" data-title="ThreshGuide">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/semi/ThreshGuide.py">Code ↗</a></div></article>
-<article class="track"><span class="index">06 / VOXEL WEIGHTING</span><h3>Voxel Detox</h3><p>Disentangle confidence, disagreement and spatial voxel weighting.</p><div class="actions"><button data-figure="detox" data-title="Voxel Detox">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/semi/FixMatch_detox.py">Code ↗</a></div></article>
-<article class="track"><span class="index">07 / ARCHITECTURE</span><h3>LoopUNet</h3><p>Separate recurrent depth, parameter sharing and independent capacity.</p><div class="actions"><button data-figure="loopunet" data-title="LoopUNet">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/models/recurrent_unet_3d.py">Code ↗</a><a href="loop_unet_flare10_results.md">FLARE10 results ↗</a></div></article>
-<article class="track"><span class="index">08 / CLASSIFIER</span><h3>SCD-Head</h3><p>Linear, weight-normalised and cosine heads: can confidence be separated from feature and class-weight norms?</p><div class="actions"><button data-figure="scd-head" data-title="SCD-Head">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/semi/FixMatchSCD.py">Code ↗</a><a href="SCD_HEAD_STAGE1_EXPERIMENTS.md">Protocol ↗</a></div></article>
-<article class="track"><span class="index">09 / CLASSIFIER</span><h3>MoE-Head</h3><p>Four linear heads with fixed or input-dependent fusion; H4 − H1 isolates what the gate learns.</p><div class="actions"><button data-figure="moe-head" data-title="MoE-Head">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/semi/FixMatchMoE.py">Code ↗</a><a href="MOE_HEAD_EXPERIMENT_DESIGN.md">Design ↗</a></div></article>
-<article class="track"><span class="index">10 / GRADIENT</span><h3>CIGG</h3><p>Precondition the gradient the unlabeled loss sends into the features; the forward pass and the supervised gradient stay unchanged.</p><div class="actions"><button data-figure="cigg" data-title="CIGG">View diagram</button><a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/semi/FixMatchCIGG.py">Code ↗</a><a href="CIGG_EXPERIMENTS.md">Experiment ↗</a></div></article>
-</div><p id="empty" class="empty" hidden>No matching tracks. Try a different keyword.</p><noscript><p>JavaScript is disabled. Open the individual SVGs in the <a href="figures/">figures folder</a>.</p></noscript>
-<figure class="figure viewer" id="viewer"><img id="detail-image" src="figures/fixmatch.svg" alt="FixMatch workflow"><figcaption aria-live="polite" id="detail-caption">FixMatch · shared foundation</figcaption><a id="open-image" href="figures/fixmatch.svg" target="_blank" rel="noopener">Open full-size SVG</a></figure>
-</section>
-<section id="reproduce"><div class="section-heading"><div><h2>Reproduce, don't guess</h2><p>Keep the data, protocol, budget and model state auditable.</p></div><a href="https://github.com/stap1e/OpenSSSS4MI#quick-start">Installation guide ↗</a></div><div class="figure"><img src="figures/workflow.svg" alt="Reproducibility workflow from preparation to evidence"></div><div class="bottom"><article><h3>01 · Configure</h3><p>Private local YAML, correct physical spacing and fixed data splits.</p></article><article><h3>02 · Execute</h3><p>Explicit GPU, seed and protocol. Use a new experiment name.</p></article><article><h3>03 · Compare</h3><p>Record final and best Dice, HD95, budget and checkpoint provenance.</p></article></div></section>
-</main><footer><div class="wrap">OpenSSSS4MI · Research documentation · <a href="https://github.com/stap1e/OpenSSSS4MI">Repository</a> · <a href="https://github.com/stap1e/OpenSSSS4MI/blob/main/docs/research_guide_zh.md">中文实验手册</a></div></footer>
+<header><div>
+<div class="brand"><svg width="34" height="36" viewBox="0 0 36 36" aria-hidden="true"><path d="M2 23l16 8 16-8M2 16l16 8 16-8" fill="none" stroke="#78DCCA" stroke-width="2.6" stroke-linejoin="round"/><path d="M2 10l16-8 16 8-16 8Z" fill="#f6ffff"/><path d="M11 10l7-4 7 4-7 4Z" fill="#237b77"/></svg>OpenSSSS4MI<span>研究图册</span></div>
+<div class="tabs"><button id="paper">论文框架图 <b>07</b></button><button id="flow">流程图 <b>13</b></button></div>
+</div></header>
+<main><aside><small id="toc"></small><nav aria-label="图册目录"></nav><p>切片和掩码为合成示意。图中的实测数值附有原始记录。<br><br>键盘左右键可切换图页。</p></aside>
+<article>
+<div class="mobile-nav"><select aria-label="选择图页"></select><button id="nextTop">下一图 →</button></div>
+<div class="row"><div aria-live="polite"><div class="eyebrow" id="series"></div><h1></h1></div>
+<div class="action"><button id="zoom" aria-pressed="false">放大细节</button><a id="svg" download>保存 SVG</a><a id="source" class="primary" download>下载 Draw.io ↓</a></div></div>
+<figure><div id="pane" tabindex="0" aria-label="图形区域，放大后可横向滚动"><img alt=""></div>
+<figcaption><strong id="label"></strong><span id="caption"></span><div id="links"></div></figcaption></figure>
+<div id="bottom" class="row"><div id="hint"><span id="tag">阅读提示</span><span id="help"></span></div>
+<div class="pager"><button id="prev">← 上一图</button><b></b><button id="next">下一图 →</button></div></div>
+<noscript>请启用 JavaScript，或直接打开 <a href="paper_atlas_zh.md">中文图解</a>。</noscript>
+</article></main>
+<footer>OpenSSSS4MI　·　3D medical image segmentation　 /　 <a href="https://github.com/stap1e/OpenSSSS4MI">GitHub ↗</a>　 /　 <a id="guide" href="research_guide_zh.md">实验手册</a>　 /　 <a id="setup" href="setup_zh.md">环境与配置</a></footer>
 <script>
-const filter=document.getElementById('filter'),cards=[...document.querySelectorAll('.track')];
-filter.addEventListener('input',()=>{const q=filter.value.toLowerCase().trim();let n=0;for(const c of cards){c.hidden=!c.textContent.toLowerCase().includes(q);if(!c.hidden)n++}document.getElementById('empty').hidden=n!==0});
-for(const button of document.querySelectorAll('button[data-figure]'))button.addEventListener('click',()=>{const path='figures/'+button.dataset.figure+'.svg';const img=document.getElementById('detail-image');img.src=path;img.alt=button.dataset.title+' workflow';document.getElementById('detail-caption').textContent=button.dataset.title+' · method workflow';document.getElementById('open-image').href=path;document.getElementById('viewer').scrollIntoView({block:'nearest'});});
+const papers=[
+['01-fixmatch','FixMatch','教师如何指导学生？','学生读入标注图像与无标签强视图。教师从同一裁块的弱视图生成类别和置信度。每次优化后，学生参数通过 EMA 更新教师。','有效体素总数决定分母，入选体素数决定有多少项进入分子。','utils/semi_runner.py','docs/fixmatch_parity.md'],
+['02-gradpath','GradPath','无监督梯度流向哪里？','上排从左向右读，下排从右向左读。R1 分离分类头权重，保留输入梯度。R2 分离解码特征，保留分类头梯度。三组都保留完整监督分支。','红色短杠表示此处停止传播，绿色箭头表示无监督梯度。','semi/FixMatchGradPath.py','tests/test_fixmatch_grad_path.py'],
+['03-moe','MoE 分类头','四个专家怎样给出一个预测？','每个专家和门控都读入同一个 16 维体素特征。H4 先用门控融合 logits，再对类别做 softmax。四个专家从相同的权重占比出发，是否分工需要探针验证。','H1 和 H4 的核心差异在于门控权重能否随输入变化。','models/moe_head.py','docs/MOE_HEAD_EXPERIMENT_DESIGN.md','docs/MOE_HEAD_EXPERIMENT_RECORD.md'],
+['04-scd','SCD 分类头','高置信度来自方向还是尺度？','左侧比较向量方向，中间列出四种参数化。右侧为 FLARE10 短探针。初值为 8 时，前 25 步入选率为 66%，入选前景占比为 0%。','早期入选率无法代表训练完成后的分割质量。','semi/FixMatchSCD.py','docs/SCD_HEAD_STAGE1_EXPERIMENTS.md'],
+['05-loopunet','LoopUNet','第二轮 U-Net 接收什么？','第二轮读取第一轮的解码特征。第 75 轮，R2 和 R2U 验证 mDice 相差 0.525 个百分点。图中只选取三个全监督对照，来自 FLARE10 单种子记录。','这里的 R2 表示两步共享，和 GradPath 的 R2 含义不同。','models/recurrent_unet_3d.py','docs/loop_unet_flare10_results.md'],
+['06-selection','体素选择','哪些体素参与更新？','B 比较固定阈值和可选的线性权重。C 是独立的 ThreshGuide 手算示例。前四个候选让 Dice 达到 6/7，平滑后的阈值从下一步开始使用。','两个面板展示独立方法。图中数据为合成算例。','semi/thresholds.py','semi/experiments/common/voxel_detox.py'],
+['07-cigg','CIGG','无监督梯度进入特征之前要不要换方向？','A 从强视图 logits 的误差 e 回溯到解码器特征，FixMatch 的路径是 Wᵀe。B 列出四种处理，只有这一处梯度被替换。C 列出保持不变的量和先读的诊断。前 25 步的对照记录里，预条件把这段梯度转了约 37°。','这是候选的预条件变换，不是自然梯度。先读 B0 的诊断，再决定是否训练 B2、B3。','semi/FixMatchCIGG.py','utils/cigg.py','docs/CIGG_EXPERIMENTS.md']];
+const flows=[
+['overview','总览','研究方向总览','从数据、模型、评估与分类头四个角度查找研究入口。分类头三条线另见论文图 03、04 和 07。','docs/research_guide_zh.md'],
+['fixmatch','FixMatch','教师与学生的更新顺序','教师提供伪标签。学生完成优化后再更新教师。','semi/FixMatch.py'],
+['gradpath','GradPath','三种梯度路径','逐行比较特征和分类头在三组实验中收到的梯度。','semi/FixMatchGradPath.py'],
+['u-gain','U-Gain','无标签收益的来源','分开考察目标语义、梯度方向和入选量。','semi/experiments/train_u_gain.py'],
+['sgdyna','SGDyna','梯度采样和更新','D0 至 D3 是并行对照。请分开解释单步效用和训练末轮表现。','semi/experiments/sgdyna_harness.py'],
+['erosion','前景漂移','跟踪同一病例的预测','缺少真值时，前景变为背景只说明预测变化。','invest/train_h5_metrics.py'],
+['threshguide','ThreshGuide','每类阈值的更新','在标注批次寻找候选阈值，下一步才使用更新值。','semi/ThreshGuide.py'],
+['detox','Voxel Detox','体素损失加权','依次检查置信度、预测分歧和边界处理开关。','semi/FixMatch_detox.py'],
+['loopunet','LoopUNet','迭代变体与评估','报告传递的状态、权重是否共享以及训练和推理的各自深度。','methods/LoopUNet.py'],
+['scd-head','SCD 分类头','四种头的共同流程与剂量核对','A 是四种头共用的训练流程。B 列出每个头的 logit 依赖特征的方向、范数还是类权重范数。C 是接受率匹配的核对。','换头会改变入选的体素数。先在相同的接受率下比较，再把差别归给结构。','semi/FixMatchSCD.py','docs/SCD_HEAD_STAGE1_EXPERIMENTS.md'],
+['moe-head','MoE 分类头','四个头的前向、融合臂与门控','A 是单头与多头共用的前向。B 列出 H0 到 H5 的融合方式。C 是门控与分工的核对。','门控零初始化时 H4 与 H1 是同一个函数，二者之差才是门控学到的东西。','semi/FixMatchMoE.py','docs/MOE_HEAD_EXPERIMENT_DESIGN.md'],
+['cigg','CIGG','无监督特征梯度的来源与处理','A 从强视图 logits 的误差回溯到解码器特征。B 列出 B0 到 B3 四种处理。C 列出保持不变的量和要读的诊断。','先读 B0 的诊断：预条件几乎不转动梯度时，不必训练 B2、B3。','semi/FixMatchCIGG.py','docs/CIGG_EXPERIMENTS.md'],
+['workflow','复现流程','从配置到验证','保存生效配置和运行协议，分别记录最佳轮与末轮结果。','utils/datasets.py']
+].map(a=>[...a.slice(0,4),a.length>5?a[4]:'旧图保留原有命名和顺序。',...(a.length>5?a.slice(5):[a[4]])]);
+const HEADS=['scd-head','moe-head','cigg'],assets={};
+const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0'),repo='https://github.com/stap1e/OpenSSSS4MI/blob/main/';
+const res=p=>assets[p]||p;
+let list=papers,i=0,zoomed=false;
+function zoom(on){
+ zoomed=on;
+ $('img').style.width=on?'max(150%, 1280px)':'100%';
+ $('#zoom').textContent=on?'适应窗口':'放大细节';
+ $('#zoom').setAttribute('aria-pressed',String(on));
+ $('#pane').scrollLeft=0;
+}
+function openPage(set,n){
+ list=set;i=(n+list.length)%list.length;
+ const [key,label,title,cap,tip,...links]=list[i],paper=list===papers;
+ const path='figures/'+(paper?'paper/':'')+key+'.svg';
+ const src=paper?'figures/paper/paper-figures.drawio':HEADS.includes(key)?'figures/classification_heads.drawio':'figures/research.drawio';
+ $('#toc').textContent=paper?'PAPER FIGURES':'WORKFLOWS';
+ $('#series').textContent=(paper?'FIGURE  ':'WORKFLOW  ')+pad(i+1)+'   /   '+label;
+ $('h1').textContent=title;
+ document.title=label+' · OpenSSSS4MI';
+ $('#label').textContent=label;
+ $('#caption').textContent=cap;$('#help').textContent=tip;
+ $('img').src=res(path);$('img').alt=title+' '+cap;
+ $('#svg').href=res(path); $('#svg').download=key+'.svg';
+ $('#source').href=res(src);$('#source').download=src.split('/').pop();
+ $('#paper').setAttribute('aria-pressed',String(paper));
+ $('#flow').setAttribute('aria-pressed',String(!paper));
+ $('.pager b').textContent=pad(i+1)+' / '+pad(list.length);
+ $('nav').textContent='';$('select').textContent='';$('#links').textContent='';
+ list.forEach((row,j)=>{
+   const b=document.createElement('button'),no=document.createElement('span');
+   no.textContent=pad(j+1);b.append(no,row[1]);
+   if(j===i)b.setAttribute('aria-current','true');
+   b.onclick=()=>openPage(list,j);$('nav').append(b);
+   $('select').add(new Option(no.textContent+'   '+row[1],j,false,i===j));
+ });
+ links.forEach(file=>{
+  const a=document.createElement('a');a.href=repo+file;a.target='_blank';a.rel='noopener';
+  a.textContent=file.split('/').pop()+' ↗';$('#links').append(a);
+ });
+ zoom(false);
+ try{history.replaceState(null,'','#'+key)}catch{}
+}
+$('#zoom').onclick=()=>zoom(!zoomed);
+$('#paper').onclick=()=>openPage(papers,0);$('#flow').onclick=()=>openPage(flows,0);
+$('select').onchange=e=>openPage(list,Number(e.target.value));
+$('#prev').onclick=()=>openPage(list,i-1);$('#nextTop').onclick=$('#next').onclick=()=>openPage(list,i+1);
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='SELECT'||e.altKey||e.metaKey||e.ctrlKey)return;
+ if(e.key==='Escape')zoom(false);
+ if(zoomed)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();openPage(list,i+(e.key==='ArrowLeft'?-1:1))}
+});
+function loadHash(){
+ const id=location.hash.slice(1),s=flows.some(r=>r[0]===id)?flows:papers;
+ openPage(s,Math.max(0,s.findIndex(r=>r[0]===id)));
+}
+if(Object.keys(assets).length)for(const s of ['#guide','#setup'])$(s).href=repo+'docs/'+$(s).getAttribute('href');
+window.addEventListener('hashchange',loadHash);loadHash();
 </script></body></html>
