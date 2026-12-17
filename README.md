@@ -226,7 +226,7 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests semi/experim
 tensorboard --logdir ./checkpoints
 ```
 
-[Research roadmap archive](https://github.com/stap1e/OpenSSSS4MI/blob/8c6b852efbf74d283c248d46c8187bea786f3515/README.md#research-roadmap) · [Original workflow](docs/figures/workflow.svg) · [Figure editing and export](docs/paper_atlas_zh.md#editing) · [Chinese experiment guide](docs/research_guide_zh.md)
+[Research roadmap archive](https://github.com/stap1e/OpenSSSS4MI/blob/7bcdca18d787cd06412dbca48adc75b7a27cf577/README.md#research-roadmap) · [Original workflow](docs/figures/workflow.svg) · [Figure editing and export](docs/paper_atlas_zh.md#editing) · [Chinese experiment guide](docs/research_guide_zh.md)
 
 ### Credits
 
