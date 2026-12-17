@@ -2,6 +2,7 @@
 init parity with the linear head, weight-decay grouping, CLI wiring and the launcher's names."""
 import copy
 import csv
+import gc
 import json
 import logging
 import math
@@ -10,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import weakref
 from pathlib import Path
 
 import h5py
@@ -34,6 +36,7 @@ from semi.FixMatchSCD import ARM_IDS, HEADS, SAMPLE_STRIDES, HeadStats, SCDRun, 
 from utils import semi_runner, util as util_module
 from utils.datasets import DATASET_CONFIGS
 from utils.fixmatch_protocol import reference_optimizer
+from utils.head_stats import strided_sample
 from utils.scd_arms import exp_name
 from utils.util import DiceLoss
 
@@ -163,9 +166,11 @@ def test_head_stats_count_teacher_selection():
     with torch.no_grad():
         teacher_out = teacher(x)
     student(x).sum().backward()  # the grad-enabled student forward commits the teacher sample
-    sample = (slice(None), slice(None), *SAMPLE_STRIDES)
+    sample = strided_sample()  # 1/32 of the voxels: every 2nd x 4th x 4th position
     conf, pred = teacher_out[sample].softmax(1).max(1)
+    assert conf.numel() == (16 // 2) * (32 // 4) ** 2 == 512  # not one voxel per sample
     selected = conf >= 0.34
+    assert selected.any()  # otherwise the shares below would be trivially zero
     row = stats.take()
     assert row['select_rate'] == pytest.approx(selected.float().mean().item())
     assert row['select_fg_share'] == pytest.approx(((selected & (pred > 0)).sum() / selected.sum()).item())
@@ -175,13 +180,15 @@ def test_head_stats_count_teacher_selection():
     assert stats.take() == {}
 
 
-def _run_steps(run, head, steps=3):
+def _run_steps(run, head, steps=3, prepare=None):
     """EMA FixMatch steps through the entry's hooks; returns (student, teacher, losses)."""
     nclass = 4
     args = get_parser('FLARE10').parse_args(['--head', head])
     torch.manual_seed(42)
     student = kaiming_normal_init_weight(run.make_model(args, {'nclass': nclass, 'conf_thresh': 0.95}))
     teacher = copy.deepcopy(student).eval().requires_grad_(False)
+    if prepare is not None:  # after the teacher copy, so that only the student is affected
+        prepare(student)
     optimizer = reference_optimizer(semi_runner._optimizer_params(student), 0.01)
     img_x, img_w = torch.randn(2, 1, 16, 32, 32), torch.randn(2, 1, 16, 32, 32)
     mask_x = torch.randint(0, nclass, (2, 16, 32, 32))
@@ -209,7 +216,8 @@ def test_linear_arm_is_bitwise_fixmatch_and_stats_are_observation_only():
     row = run.stats.take()
     assert set(row) == {'feat_norm_mean', 'feat_norm_std', 'head_w_norm_mean', 'head_bias_abs_mean',
                       'select_rate', 'select_fg_share'}
-    assert row['select_rate'] == 0.0 and row['select_fg_share'] == 0.0  # an untrained teacher clears 0.95 nowhere
+    # An untrained teacher on noise is already confident at a few voxels (1/32 of them are sampled).
+    assert 0.0 <= row['select_rate'] < 0.01 and 0.0 <= row['select_fg_share'] <= 1.0
     assert all(math.isfinite(v) for v in row.values()) and row['feat_norm_mean'] > 0 and row['feat_norm_std'] >= 0
     assert run.stats.take() == {}  # each window is reported once
     # Validation forwards of the student and the teacher (no_grad) are not part of the statistics.
@@ -223,6 +231,18 @@ def test_linear_arm_is_bitwise_fixmatch_and_stats_are_observation_only():
         plain = _run_steps(SCDRun(), head)
         hooked = _run_steps(SCDRun(), head)
         assert torch.equal(plain[2], hooked[2])
+
+
+def test_head_stats_hold_no_graph_and_release_the_features():
+    """Sums built from tensors that require grad would chain every step's graph to the epoch's
+    end and keep each step's decoder features alive: 268 MiB per step at the FLARE10 shape."""
+    seen = []
+    run = SCDRun()
+    _run_steps(run, 'linear', steps=2, prepare=lambda s: s.classifier.register_forward_pre_hook(
+        lambda module, inputs: seen.append(weakref.ref(inputs[0]))))
+    gc.collect()
+    assert len(seen) == 2 and all(ref() is None for ref in seen)  # one classifier input per step, all freed
+    assert run.stats.sums.grad_fn is None and not run.stats.sums.requires_grad
 
 
 def test_scd_arm_trains_and_reports_scale():

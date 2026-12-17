@@ -148,3 +148,10 @@ python scripts/scd_acceptance_match.py --ckpt-root ./checkpoints/SCD_Head --data
 - 运行目录：`<checkpoint-path>/FixMatchSCD/Ep75bs4_flare22_seed<种子>_label10/thresh<阈值>_FixMatchSCD_<臂>[_s8][_t<阈值>]_<数据集>_seed<种子>/`。`epoch_metrics.csv` 是逐 epoch 的尺度、特征范数、类权重范数、入选率和前景占比；`summary.json` 保存最优 Dice 和末期的这些量；`log/` 是文本日志和 TensorBoard。
 - 启动器：`summaries/<实验名>.json`、`ablation_logs/<实验名>.log` 和汇总表 `scd_head_<数据集>_seeds<种子>_thresh<阈值>.md`。
 - 匹配分析：`scd_acceptance_match_<数据集>.md`。
+
+## 9. 勘误（2026-12-17）
+
+逐 epoch 的统计由 [utils/head_stats.py](../utils/head_stats.py) 的 `HeadStats` 记录（原先写在训练入口里，现为 SCD 与 CIGG 共用）。它修正了两处问题，损失与参数更新的数值不受影响：
+
+1. **抽样**：此前 `select_rate` 与 `select_fg_share` 的抽样写成了整数索引，每个样本只取到 `(2, 4, 4)` 这一个体素，而不是注释所说的 1/32 步长抽样。现已改为逐维步长切片（16×32×32 的特征图取 8×8×8）。修正前由该钩子记录的入选率与前景占比不能使用。第 3.1 节短探针表的数字来自另行提供的记录；若其中"前 25 次迭代入选率"一类列取自该钩子，需要重新测量。
+2. **显存**：此前的统计在带梯度的张量上累加，`self.sums` 把每一步的计算图串在一起，解码器特征要到 epoch 末才释放（FLARE10 尺寸约 268 MiB/步），一个 epoch 内就会耗尽显存。现改为在 `torch.no_grad()` 下累计；`tests/test_scd_head.py` 的 `test_head_stats_hold_no_graph_and_release_the_features` 固定这一行为。
