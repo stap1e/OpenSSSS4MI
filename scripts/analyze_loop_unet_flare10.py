@@ -106,6 +106,7 @@ KNOWN_HASHES = {
 
 EXP_RE = re.compile(r'^flare10_full500_(R\d+U?)_(\d+)blk(?:_(tied|untied))?$')
 EVAL_RE = re.compile(r'^(R\d+U?)_(\d+)blk(?:_(tied|untied))?_eval_T(\d+)\.json$')
+BEST_EVAL_RE = re.compile(r'^(R\d+U?)_(\d+)blk(?:_(tied|untied))?_eval_T(\d+)_best\.json$')
 PLAN_RE = re.compile(r'^(R\d+U?)_(\d+)blk_(tied|untied)\s+(\S+)\s+(\d+)\s+(\d+)\s*$')
 PAIR_FILE_RE = re.compile(r'^pair_(R\d+U?)_vs_(R\d+U?)\.txt$')
 
@@ -310,11 +311,18 @@ def discover(args, eval_roots: list[Path], pending_root: Path) -> dict:
         runs[arm] = info
 
     evals: dict[str, dict] = {}
+    best_evals: dict[str, dict] = {}
     for root in eval_roots:
         if not root.is_dir():
             notes.append(f'评估目录不存在，已跳过: {root}')
             continue
         for f in sorted(root.glob('R*_eval_T*.json')):
+            mb = BEST_EVAL_RE.match(f.name)
+            if mb:  # best.pth evaluation of the same arm, same steps
+                arm, depth_s, kind, t_s = mb.groups()
+                best_evals[arm] = {'arm': arm, 'path': f, 'eval_max_steps': int(t_s), 'root': root,
+                                   'depth': int(depth_s), 'independent': kind == 'untied' if kind else False}
+                continue
             m = EVAL_RE.match(f.name)
             if not m:
                 notes.append(f'忽略无法解析的评估文件: {f}')
@@ -362,9 +370,78 @@ def discover(args, eval_roots: list[Path], pending_root: Path) -> dict:
     else:
         notes.append(f'未找到 plan.txt: {plan_path}')
 
-    return {'runs': runs, 'evals': evals, 'saved_pairs': saved_pairs, 'plan': plan,
+    return {'runs': runs, 'evals': evals, 'best_evals': best_evals, 'saved_pairs': saved_pairs, 'plan': plan,
             'notes': notes, 'eval_roots': eval_roots, 'pending_root': pending_root,
             'plan_path': plan_path}
+
+
+def step_rows(rep: dict, depth: int, profile: dict) -> tuple[list[dict], dict]:
+    """(per-step rows, cases by step) of one evaluation JSON, keyed like `inference_depth`.
+
+    `profile` supplies the clean-patch latency / FLOPs / peak of every step; it depends on the
+    architecture only, so the final evaluation's profile is reused for the best-round rows."""
+    summary = {int(r['step']): r for r in rep['summary']}
+    cases_by_step = {}
+    for step in summary:
+        cases_by_step[step] = sorted((c for c in rep['cases'] if int(c['step']) == step),
+                                     key=lambda c: int(c['case_index']))
+    rows = []
+    for step in sorted(summary):
+        s = summary[step]
+        p = profile.get(step, {})
+        relation = 'trained' if step == depth else ('early' if step < depth else 'beyond')
+        rows.append({
+            'step': step, 'relation': relation, 'trained': step == depth,
+            'mdice_pct': 100 * s['mdice'], 'present_pct': 100 * s['present_mdice'],
+            'missed': int(sum(s.get('missed', []))),
+            'relative_update': s.get('relative_update'),
+            'js_nats': s.get('js_nats'),
+            'latency_ms': p.get('median_ms'),
+            'gflops': p.get('conv3d_flops') / 1e9 if p.get('conv3d_flops') is not None else None,
+            'infer_peak_GiB': p.get('peak_bytes') / 2 ** 30 if p.get('peak_bytes') is not None else None,
+        })
+    return rows, cases_by_step
+
+
+def checkpoints_identical(first: Path, second: Path) -> bool:
+    """True when two LoopUNet checkpoints hold the same architecture spec and student weights."""
+    import torch  # the only place the analysis loads weights; everything else reads JSON and logs
+    a = torch.load(first, map_location='cpu', weights_only=True)
+    b = torch.load(second, map_location='cpu', weights_only=True)
+    if a['spec'] != b['spec'] or a['model'].keys() != b['model'].keys():
+        return False
+    return all(torch.equal(a['model'][k], b['model'][k]) for k in a['model'])
+
+
+def load_best(arm: str, run_dir: Path, best_ev: dict | None, best_round: int, depth: int, profile: dict,
+              rep: dict):
+    """Best-round evaluation of one arm, or None when there is none.
+
+    (description, per-step rows, cases at the best round, cases by step, evaluation JSON).
+    A dedicated best.pth evaluation is used when its JSON exists. When the best round is the
+    final round, the final evaluation stands in, but only after checking that best.pth and
+    latest.pth hold identical weights."""
+    if best_ev is not None:
+        rep_best = json.loads(best_ev['path'].read_text())
+        short, full = sha256_file(best_ev['path'])
+        st = best_ev['path'].stat()
+        desc = {'source': 'best.pth evaluation', 'path': str(best_ev['path']), 'sha256_12': short, 'sha256': full,
+                'bytes': st.st_size,
+                'mtime_beijing': datetime.fromtimestamp(st.st_mtime, TZ).strftime('%Y-%m-%d %H:%M:%S'),
+                'eval_max_steps': best_ev['eval_max_steps'], 'epoch': int(rep_best['meta']['epoch'])}
+    elif best_round == 75:
+        if not checkpoints_identical(run_dir / 'best.pth', run_dir / 'latest.pth'):
+            return None
+        rep_best = rep
+        desc = {'source': 'final evaluation reused: the best round is the final round and best.pth and latest.pth '
+                          'hold identical weights',
+                'path': None, 'sha256_12': None, 'sha256': None, 'bytes': None, 'mtime_beijing': None,
+                'eval_max_steps': int(rep['meta']['train_range'][1]) and max(int(r['step']) for r in rep['summary']),
+                'epoch': int(rep['meta']['epoch'])}
+    else:
+        return None
+    rows, cases_by_step = step_rows(rep_best, depth, profile)
+    return desc, rows, cases_by_step[depth], cases_by_step, rep_best
 
 
 # ---------------------------------------------------------------- validation
@@ -381,17 +458,15 @@ class Checks:
         return [c for c in self.items if not c['passed']]
 
 
-def load_completed_arm(arm: str, run: dict, ev: dict) -> dict:
+def load_completed_arm(arm: str, run: dict, ev: dict, best_ev: dict | None = None) -> dict:
     rep = json.loads(ev['path'].read_text())
     meta = rep['meta']
     rows = run['rows']
     val_rows = [r for r in rows if 'student' in r]
     depth = int(meta['train_range'][1])
     summary = {int(r['step']): r for r in rep['summary']}
-    cases_by_step = {}
-    for step in summary:
-        cases_by_step[step] = sorted((c for c in rep['cases'] if int(c['step']) == step),
-                                     key=lambda c: int(c['case_index']))
+    profile = {int(p['step']): p for p in meta['clean_patch_profile']}
+    inference, cases_by_step = step_rows(rep, depth, profile)
     trained = summary[depth]
     last_cases = cases_by_step[depth]
     gt = np.array([c['foreground_voxels'] for c in last_cases], dtype=float)
@@ -405,22 +480,10 @@ def load_completed_arm(arm: str, run: dict, ev: dict) -> dict:
     best_round = int(best_row['epoch']) + 1
     last_loss = rows[-1]['loss_l']
 
-    profile = {int(p['step']): p for p in meta['clean_patch_profile']}
-    inference = []
-    for step in sorted(summary):
-        s = summary[step]
-        p = profile.get(step, {})
-        relation = 'trained' if step == depth else ('early' if step < depth else 'beyond')
-        inference.append({
-            'step': step, 'relation': relation, 'trained': step == depth,
-            'mdice_pct': 100 * s['mdice'], 'present_pct': 100 * s['present_mdice'],
-            'missed': int(sum(s.get('missed', []))),
-            'relative_update': s.get('relative_update'),
-            'js_nats': s.get('js_nats'),
-            'latency_ms': p.get('median_ms'),
-            'gflops': p.get('conv3d_flops') / 1e9 if p.get('conv3d_flops') is not None else None,
-            'infer_peak_GiB': p.get('peak_bytes') / 2 ** 30 if p.get('peak_bytes') is not None else None,
-        })
+    best_eval, inference_best, best_cases, best_cases_by_step, rep_best = [None] * 5
+    loaded = load_best(arm, Path(run['run_dir']), best_ev, best_round, depth, profile, rep)
+    if loaded is not None:
+        best_eval, inference_best, best_cases, best_cases_by_step, rep_best = loaded
 
     hashes = {}
     hashes_full = {}
@@ -491,6 +554,25 @@ def load_completed_arm(arm: str, run: dict, ev: dict) -> dict:
             'present_pct': [float(100 * r['student']['present_mdice']) for r in val_rows],
         },
         'inference_depth': inference,
+        'best_student_raw': best_s,
+        'best_eval': best_eval, 'rep_best': rep_best, 'inference_depth_best': inference_best,
+        'best_cases': [{
+            'case_index': int(c['case_index']),
+            'mdice_pct': float(100 * c['mdice']),
+            'dice_pct': [float(100 * v) for v in c['dice']],
+            'foreground_voxels': [int(v) for v in c['foreground_voxels']],
+            'predicted_voxels': [int(v) for v in c['predicted_voxels']],
+            'missed': [bool(v) for v in c['missed']],
+            'high_conf_bg': [int(v) for v in c['high_conf_bg']],
+        } for c in best_cases] if best_cases is not None else None,
+        'best_cases_by_step': {str(step): [{
+            'case_index': int(c['case_index']), 'mdice_pct': float(100 * c['mdice']),
+            'dice_pct': [float(100 * v) for v in c['dice']],
+            'foreground_voxels': [int(v) for v in c['foreground_voxels']],
+            'predicted_voxels': [int(v) for v in c['predicted_voxels']],
+            'missed': [bool(v) for v in c['missed']],
+            'high_conf_bg': [int(v) for v in c['high_conf_bg']],
+        } for c in best_cases_by_step[step]] for step in sorted(best_cases_by_step)} if best_cases_by_step is not None else None,
         'cases': [{
             'case_index': int(c['case_index']),
             'mdice_pct': float(100 * c['mdice']),
@@ -636,6 +718,50 @@ def validate_arm(a: dict, run: dict, ev: dict, checks: Checks):
         elif not np.array_equal(gt, gt0):
             gt_ok = False
     checks.add(prefix + 'foreground_voxels identical across evaluated steps', gt_ok, '')
+
+    # best-round evaluation against the best validation of the training log
+    if a['rep_best'] is not None:
+        rep_best = a['rep_best']
+        bmeta = rep_best['meta']
+        bsummary = {int(r['step']): r for r in rep_best['summary']}
+        btrained = bsummary[depth]
+        best_student = a['best_student_raw']
+        desc = a['best_eval']
+        dedicated = desc['source'] == 'best.pth evaluation'
+        if dedicated:
+            checks.add(prefix + 'best eval epoch is the best round - 1', bmeta.get('epoch') == a['best']['round'] - 1,
+                       f"epoch={bmeta.get('epoch')} best round={a['best']['round']}")
+            checks.add(prefix + 'best eval checkpoint points to best.pth',
+                       Path(bmeta.get('checkpoint', '')).resolve() == (Path(a['run_dir']) / 'best.pth').resolve(),
+                       str(bmeta.get('checkpoint')))
+        else:
+            checks.add(prefix + 'best round is the final round', a['best']['round'] == 75, str(a['best']['round']))
+            checks.add(prefix + 'best.pth weights identical to latest.pth', True, 'checked by torch.equal per tensor')
+        checks.add(prefix + 'best eval max steps expected',
+                   desc['eval_max_steps'] == expected_eval_max_steps(arm)
+                   and max(bsummary) == expected_eval_max_steps(arm),
+                   f"T={desc['eval_max_steps']} summary max={max(bsummary)}")
+        checks.add(prefix + 'best eval summary steps contiguous 1..T',
+                   sorted(bsummary) == list(range(1, expected_eval_max_steps(arm) + 1)), str(sorted(bsummary)))
+        checks.add(prefix + 'best eval protocol, split and spec equal the final eval',
+                   bmeta.get('protocol') == meta.get('protocol') and bmeta.get('training_split') == meta.get('training_split')
+                   and bmeta.get('validation_split_sha256') == meta.get('validation_split_sha256')
+                   and bmeta.get('spec') == meta.get('spec'), json.dumps(bmeta.get('spec'), sort_keys=True))
+        ids_ok = all([c['case_index'] for c in a['best_cases_by_step'][str(step)]] == list(range(20))
+                     for step in sorted(bsummary))
+        checks.add(prefix + 'best eval has 20 cases (indices 0..19) at every step', ids_ok, '')
+        dev = (abs(float(btrained['mdice']) - float(best_student['mdice'])),
+               float(np.max(np.abs(np.array(btrained['dice']) - np.array(best_student['dice'])))),
+               int(sum(btrained['missed'])) - int(sum(best_student['missed'])),
+               abs(float(btrained['present_mdice']) - float(best_student['present_mdice'])),
+               float(np.max(np.abs(np.array(btrained['high_conf_bg_rate'])
+                                   - np.array(best_student['high_conf_bg_rate'])))))
+        checks.add(prefix + 'best eval trained-depth == metrics best validation',
+                   dev[0] < 1e-9 and dev[1] < 1e-9 and dev[2] == 0 and dev[3] < 1e-9 and dev[4] < 1e-9,
+                   f'mdice={dev[0]:.1e} dice={dev[1]:.1e} missed={dev[2]} present={dev[3]:.1e} hcbg={dev[4]:.1e}')
+        gt_same = all(c1['foreground_voxels'] == c2['foreground_voxels']
+                      for c1, c2 in zip(a['best_cases'], a['cases']))
+        checks.add(prefix + 'best eval foreground voxels identical to the final eval', gt_same, '')
 
     # hashes
     known = KNOWN_HASHES.get(arm, {})
@@ -817,37 +943,44 @@ def stamp_groups(arms: dict, pending: dict) -> list[tuple[str, list[str]]]:
     return list(groups.items())
 
 
-def inference_depth_summary(A: dict, completed: list[str]) -> str:
-    """Chinese reading guide for the inference-depth table, with the step values taken from the data."""
+def inference_depth_summary(A: dict, completed: list[str], rows_key: str = 'inference_depth') -> str:
+    """Chinese reading guide for an inference-depth table, with the step values taken from the data."""
+    done = [a for a in completed if A[a][rows_key] is not None]
+
     def step_text(arm, steps):
-        rows = {r['step']: r for r in A[arm]['inference_depth']}
+        rows = {r['step']: r for r in A[arm][rows_key]}
         return '、'.join(f"T{s} {rows[s]['mdice_pct']:.2f}" for s in steps if s in rows)
 
-    text = ('同一组权重在不同推理步数下的验证 mDice（`latest.pth`，正常状态）。'
-            '“训练深度”为训练时的步数；“提前退出”指步数小于训练深度；“训练外推”指步数大于训练深度。'
-            'R0 为单步基线。延迟与 GFLOPs 为单次 64×128×128 patch 的 `clean_patch_profile`（同 GPU，'
-            '3 次取中位数，预热后）。共享模型仅在最后一步分类，因此多数非末步接近 0；')
-    for arm in [a for a in ('R4', 'R5', 'R6', 'R7') if a in A]:
+    if rows_key == 'inference_depth':
+        text = ('同一组权重在不同推理步数下的验证 mDice（`latest.pth`，正常状态）。'
+                '“训练深度”为训练时的步数；“提前退出”指步数小于训练深度；“训练外推”指步数大于训练深度。'
+                'R0 为单步基线。延迟与 GFLOPs 为单次 64×128×128 patch 的 `clean_patch_profile`（同 GPU，'
+                '3 次取中位数，预热后）。共享模型仅在最后一步分类，因此多数非末步接近 0；')
+    else:
+        text = ('各模型取自己最佳轮的 `best.pth`，在同一组权重下评估不同推理步数的验证 mDice（正常状态）。'
+                '“训练深度”为训练时的步数；“提前退出”指步数小于训练深度；“训练外推”指步数大于训练深度。'
+                'R0 为单步基线。延迟、GFLOPs 与峰值显存只取决于结构，与 5.1 的末轮表相同，此处不再重复。'
+                '共享模型仅在最后一步分类，因此多数非末步接近 0；')
+    for arm in [a for a in ('R4', 'R5', 'R6', 'R7') if a in done]:
         depth = arm_depth(arm)
-        rows = {r['step']: r for r in A[arm]['inference_depth']}
-        beyond = sorted(s for s in rows if s > depth)
-        early = sorted(s for s in rows if 0 < s < depth)
-        same = [s for s in beyond if s % 2 == depth % 2]
-        other = [s for s in beyond if s % 2 != depth % 2]
-        if (same and other and all(rows[s]['mdice_pct'] >= 10 for s in same)
-                and all(rows[s]['mdice_pct'] < 1 for s in other)):
+        rows = {r['step']: r for r in A[arm][rows_key]}
+        beyond = sorted(s_ for s_ in rows if s_ > depth)
+        early = sorted(s_ for s_ in rows if 0 < s_ < depth)
+        same = [s_ for s_ in beyond if s_ % 2 == depth % 2]
+        other = [s_ for s_ in beyond if s_ % 2 != depth % 2]
+        if (same and other and all(rows[s_]['mdice_pct'] >= 10 for s_ in same)
+                and all(rows[s_]['mdice_pct'] < 1 for s_ in other)):
             text += (f"{arm} 在与训练深度同奇偶的训练外推步上出现部分恢复（{step_text(arm, same)}），"
                      f"异奇偶步接近 0（{step_text(arm, other)}）；其提前退出为 {step_text(arm, early)}；")
         else:
             text += f"{arm} 的训练外推为 {step_text(arm, beyond)}，提前退出为 {step_text(arm, early)}；"
-    indep_early = [a for a in completed if arm_is_independent(a)]
+    indep_early = [a for a in done if arm_is_independent(a)]
     text += ('独立模型的提前退出步最高为 '
-             + '、'.join(f"{a} {max(r['mdice_pct'] for r in A[a]['inference_depth'] if r['relation'] == 'early'):.2f}"
+             + '、'.join(f"{a} {max(r['mdice_pct'] for r in A[a][rows_key] if r['relation'] == 'early'):.2f}"
                         for a in indep_early) + '。')
     return text
 
 
-# ---------------------------------------------------------------- paired bootstrap
 def load_analyze_module():
     path = REPO_ROOT / 'scripts' / 'analyze_loop_dynamics.py'
     spec = importlib.util.spec_from_file_location('analyze_loop_dynamics', path)
@@ -856,10 +989,24 @@ def load_analyze_module():
     return mod
 
 
-def build_pairs(arms: dict[str, dict], completed: list[str], saved_pairs: dict, reps: int) -> list[dict]:
+def _same_epoch_copy(report: dict) -> dict:
+    """Copy of an evaluation report whose epoch fields cannot differ from the other report's.
+
+    `analyze_loop_dynamics.summarize_pairs` refuses reports from different epochs because it is
+    written for complete-budget comparisons. A best-round contrast compares each model's own best
+    round on purpose, so the epoch guard is neutralised on copies; split, seed, spec, protocol
+    and per-case results stay as recorded."""
+    meta = dict(report['meta'], protocol=dict(report['meta']['protocol'], epochs=1), epoch=0)
+    return dict(report, meta=meta)
+
+
+def build_pairs(arms: dict[str, dict], completed: list[str], saved_pairs: dict, reps: int,
+                rep_key: str = 'rep') -> list[dict]:
+    """Case-bootstrap of every planned contrast; `rep_key` selects the final ('rep') or the
+    best-round ('rep_best') evaluation. Arms without that evaluation are left out."""
     ald = load_analyze_module()
     specs: list[tuple[str, str]] = []
-    completed_set = set(completed)
+    completed_set = {arm for arm in completed if arms[arm].get(rep_key) is not None}
 
     def add(left, right):
         if left in completed_set and right in completed_set and (left, right) not in specs:
@@ -882,10 +1029,14 @@ def build_pairs(arms: dict[str, dict], completed: list[str], saved_pairs: dict, 
 
     pairs = []
     for left, right in specs:
-        res = ald.summarize_pairs([(arms[left]['rep'], arms[right]['rep'])], repetitions=reps)
+        reports = (arms[left][rep_key], arms[right][rep_key])
+        if rep_key != 'rep':
+            reports = (_same_epoch_copy(reports[0]), _same_epoch_copy(reports[1]))
+        res = ald.summarize_pairs([reports], repetitions=reps)
         saved = saved_pairs.get((left, right))
         row = {
             'left': left, 'right': right, 'depths': [int(v) for v in res['depths']],
+            'rounds': [(arms[side]['best']['round'] if rep_key == 'rep_best' else 75) for side in (left, right)],
             'delta_pp': float(res['delta_pp']), 'ci95_pp': [float(v) for v in res['case_ci95_pp']],
             'improved': int(res['improved']), 'worse': int(res['worse']),
             'unchanged': int(res['unchanged']), 'cases': int(res['cases']),
@@ -900,23 +1051,24 @@ def build_pairs(arms: dict[str, dict], completed: list[str], saved_pairs: dict, 
     return pairs
 
 
-def case_values(arm_data: dict, step: int) -> np.ndarray:
-    cs = sorted(arm_data['cases_by_step'][str(step)], key=lambda c: c['case_index'])
+def case_values(arm_data: dict, step: int, key: str = 'cases_by_step') -> np.ndarray:
+    cs = sorted(arm_data[key][str(step)], key=lambda c: c['case_index'])
     return np.array([c['mdice_pct'] for c in cs], dtype=float)
 
 
-def build_paired_cases(arms: dict[str, dict], pairs: list[dict]) -> dict:
-    if 'R0' not in arms:
+def build_paired_cases(arms: dict[str, dict], pairs: list[dict], key: str = 'cases_by_step') -> dict:
+    """Per-case differences of the PAIRED_CASES contrasts from the evaluation named by `key`."""
+    if 'R0' not in arms or arms['R0'].get(key) is None:
         return {}
-    r0 = case_values(arms['R0'], 1)
+    r0 = case_values(arms['R0'], 1, key)
     order = np.argsort(r0, kind='stable').tolist()
     pair_lookup = {(p['left'], p['right']): p for p in pairs}
     out = {}
     for left, right in PAIRED_CASES:
-        if left not in arms or right not in arms:
+        if left not in arms or right not in arms or arms[left].get(key) is None or arms[right].get(key) is None:
             continue
-        lv = case_values(arms[left], arms[left]['depth'])
-        rv = case_values(arms[right], arms[right]['depth'])
+        lv = case_values(arms[left], arms[left]['depth'], key)
+        rv = case_values(arms[right], arms[right]['depth'], key)
         delta = lv - rv
         pair = pair_lookup.get((left, right))
         cases = []
@@ -931,6 +1083,7 @@ def build_paired_cases(arms: dict[str, dict], pairs: list[dict]) -> dict:
         out[f'{left}-{right}'] = {
             'left': left, 'right': right,
             'depths': [arms[left]['depth'], arms[right]['depth']],
+            'evaluation': key,
             'case_order': 'ordered by R0 T1 case mDice (%) ascending (hardest first)',
             'mean_delta_pp': float(delta.mean()),
             'ci95_pp': pair['ci95_pp'] if pair else None,
@@ -944,7 +1097,7 @@ def build_paired_cases(arms: dict[str, dict], pairs: list[dict]) -> dict:
 # ---------------------------------------------------------------- tables
 def build_tables(ctx, arms: dict[str, dict], completed: list[str], pairs: list[dict],
                  paired_cases: dict, pending: dict, validation: dict, anomalies: list[str],
-                 snapshot: datetime) -> list[dict]:
+                 snapshot: datetime, pairs_best: list[dict] | None = None) -> list[dict]:
     A = arms
     r0 = A['R0']
     tables: list[dict] = []
@@ -1109,6 +1262,24 @@ def build_tables(ctx, arms: dict[str, dict], completed: list[str], pairs: list[d
         rows=rows, align=['l', 'r', 'l', 'r', 'r', 'r', 'r', 'c', 'r', 'r', 'r'],
     ))
 
+    # 7b. the same table for best.pth (latency, GFLOPs and peak memory do not depend on the weights)
+    rows = []
+    for arm in completed:
+        if A[arm]['inference_depth_best'] is None:
+            continue
+        for r in A[arm]['inference_depth_best']:
+            rows.append([
+                arm, str(A[arm]['best']['round']), f"T{r['step']}", rel_zh[r['relation']],
+                fmt_pct(r['mdice_pct'], 3), fmt_pct(r['present_pct'], 3), str(r['missed']),
+                '—' if r['relative_update'] is None else f"{r['relative_update']:.3f}",
+                '是' if r['trained'] else '否',
+            ])
+    tables.append(dict(
+        key='inference_depth_best', title='最佳轮推理深度（best.pth，同一组权重，不同推理步数）',
+        columns=['模型', '最佳轮', '步数', '相对训练深度', 'mDice', 'Present', '漏检', '相对状态更新', '训练深度'],
+        rows=rows, align=['l', 'r', 'r', 'l', 'r', 'r', 'r', 'r', 'c'],
+    ))
+
     # 8. paired contrasts
     rows = []
     for p in pairs:
@@ -1123,6 +1294,21 @@ def build_tables(ctx, arms: dict[str, dict], completed: list[str], pairs: list[d
         key='paired', title='配对对比（差值 = 左 − 右，单位百分点；病例自举 95% CI）',
         columns=['对比', '深度', '差值 pp', '95% CI', '提升 / 下降 / 持平', '区间排除 0', '已存 pair 文件'],
         rows=rows, align=['l', 'c', 'r', 'l', 'c', 'c', 'c'],
+    ))
+
+    # 8b. paired contrasts at the best round (best.pth; no saved pair files exist for them)
+    rows = []
+    for p in pairs_best or []:
+        l, rr = p['left'], p['right']
+        rows.append([
+            f'{l} − {rr}', f"T{p['depths'][0]} / T{p['depths'][1]}", fmt_signed(p['delta_pp'], 3),
+            fmt_ci(*p['ci95_pp'], 3), f"{p['improved']} / {p['worse']} / {p['unchanged']}",
+            '是' if p['excludes_zero'] else '否',
+        ])
+    tables.append(dict(
+        key='paired_best', title='最佳轮配对对比（best.pth；差值 = 左 − 右，单位百分点；病例自举 95% CI）',
+        columns=['对比', '深度', '差值 pp', '95% CI', '提升 / 下降 / 持平', '区间排除 0'],
+        rows=rows, align=['l', 'c', 'r', 'l', 'c', 'c'],
     ))
 
     # 9. data/hashes
@@ -1192,10 +1378,12 @@ def build_tables(ctx, arms: dict[str, dict], completed: list[str], pairs: list[d
 
 # ---------------------------------------------------------------- report / markdown
 def build_report(args, snapshot, ctx, arms, completed, pending, final_arms, pairs, paired_cases,
-                 tables, validation, anomalies, figures, eval_roots) -> dict:
+                 tables, validation, anomalies, figures, eval_roots, pairs_best=None,
+                 paired_cases_best=None) -> dict:
     # keep the report self-contained but drop the large raw training logs / full per-step case dumps
     report_arms = {arm: {k: v for k, v in a.items()
-                         if k not in ('rep', 'rows', 'val_rows', 'cases_by_step')}
+                         if k not in ('rep', 'rep_best', 'rows', 'val_rows', 'cases_by_step', 'best_cases_by_step',
+                                      'best_student_raw')}
                    for arm, a in arms.items()}
     return {
         'schema_version': 1,
@@ -1210,7 +1398,8 @@ def build_report(args, snapshot, ctx, arms, completed, pending, final_arms, pair
             'bootstrap_reps': args.bootstrap_reps,
             'organ_order_en': ORGANS_EN, 'organ_order_zh': ORGANS_ZH,
             'best_selection': 'best epoch = highest student.mdice over the 15 in-training validations; '
-                              'last = epoch 74 (round 75), latest.pth; eval JSONs score latest.pth',
+                              'last = epoch 74 (round 75), latest.pth; eval JSONs score latest.pth; '
+                              '*_best.json eval JSONs score best.pth (rep_best, pairs_best, *_best figures)',
         },
         'inputs': {
             'runs_root': str(args.runs_root),
@@ -1228,6 +1417,9 @@ def build_report(args, snapshot, ctx, arms, completed, pending, final_arms, pair
         'arms': report_arms,
         'pairs': pairs,
         'paired_cases': paired_cases,
+        'pairs_best': pairs_best,
+        'paired_cases_best': paired_cases_best,
+        'arms_with_best_eval': [arm for arm in completed if arms[arm]['rep_best'] is not None],
         'pending': pending,
         'provenance': build_provenance(args, arms, completed, pending),
         'validation': validation,
@@ -1271,11 +1463,23 @@ def build_provenance(args, arms, completed, pending) -> dict:
     info['notes'].append('Run stamps (SemiGen HEAD): '
                          + '; '.join(f"{', '.join(group)} -> {commit}" for commit, group in
                                      stamp_groups(arms, pending)) + '.')
+    info['best_evals'] = {}
+    for arm in completed:
+        desc = arms[arm]['best_eval']
+        if desc is not None:
+            info['best_evals'][arm] = {k: desc[k] for k in ('source', 'path', 'sha256_12', 'sha256', 'bytes',
+                                                            'mtime_beijing', 'eval_max_steps', 'epoch')}
+    if info['best_evals']:
+        info['notes'].append(
+            'Best-round eval JSONs (*_eval_T*_best.json) were produced on 2026-12-17 with the same uncommitted '
+            'CUDA eval path on GPU 7 (process capped at 40% of the card) while R6U was training; '
+            'arms whose best round is the final round reuse the final evaluation after a tensor-wise '
+            'weight comparison of best.pth and latest.pth.')
     return info
 
 
 def render_tables_md(report, tables, completed, pending, validation, anomalies, ctx, args,
-                     snapshot, pairs, paired_cases) -> str:
+                     snapshot, pairs, paired_cases, pairs_best=None) -> str:
     A = report['arms']
     r0 = A['R0']
     T = {t['key']: t for t in tables}
@@ -1293,7 +1497,8 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
                  '只覆盖病例抽样不确定性，不覆盖种子间方差，不能据此判断统计显著性。'
                  'mDice 为 20 例 × 13 个前景器官 Dice 的等权平均（真值与预测均为空的组合记 0）；'
                  'Present 只平均真值存在的病例×器官组合。最佳轮取 15 次训练内验证中 `student.mdice` 最高者；'
-                 '末轮为第 75 轮 `latest.pth`。评估 JSON 均评估 `latest.pth`。\n')
+                 '末轮为第 75 轮 `latest.pth`。末轮评估 JSON 评估 `latest.pth`，带 `_best` 后缀的评估 JSON '
+                 '评估各模型最佳轮的 `best.pth`。\n')
 
     # key numbers: the 5-block arms, each against the arms it is most often compared with
     by_last = sorted(completed, key=lambda k: A[k]['last']['mdice_pct'], reverse=True)
@@ -1411,9 +1616,15 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
 
     # 5
     parts.append('## 5. 推理深度\n')
+    parts.append('### 5.1 末轮（`latest.pth`，第 75 轮）\n')
     parts.append(inference_depth_summary(A, completed) + '\n')
     parts.append(md_table(T['inference_depth']['columns'], T['inference_depth']['rows'],
                           T['inference_depth']['align']) + '\n')
+    if T.get('inference_depth_best') and T['inference_depth_best']['rows']:
+        parts.append('### 5.2 最佳轮（`best.pth`，各模型自己的最佳轮）\n')
+        parts.append(inference_depth_summary(A, completed, 'inference_depth_best') + '\n')
+        parts.append(md_table(T['inference_depth_best']['columns'], T['inference_depth_best']['rows'],
+                              T['inference_depth_best']['align']) + '\n')
 
     # 6
     parts.append('## 6. 配对对比（病例自举 95% CI）\n')
@@ -1421,15 +1632,26 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
                  '`scripts/analyze_loop_dynamics.py::summarize_pairs`）。“提升/下降/持平”为左模型相对右模型在 20 例中'
                  '的病例数；“区间排除 0”仅描述病例抽样不确定性；单种子，不覆盖种子间方差。'
                  '“已存 pair 文件”表示与 SemiGen 评估目录中 `pair_*.txt` 的 `delta_pp` 完全一致（1e-9）。\n')
+    key_contrasts = [('R2', 'R0'), ('R5U', 'R0'), ('R5U', 'R2'), ('R5', 'R0'), ('R5', 'R2'), ('R5', 'R4'),
+                     ('R5', 'R5U'), ('R5U', 'R2U'), ('R5U', 'R4'), ('R5U', 'R4U'), ('R4', 'R2'), ('R4U', 'R2'),
+                     ('R4', 'R2U'), ('R4U', 'R2U'), ('R3', 'R2'), ('R3U', 'R2U'), ('R2U', 'R0'), ('R2', 'R2U'),
+                     ('R3', 'R3U'), ('R4', 'R4U')]
+
+    def key_text(rows):
+        return '关键对照：' + '；'.join(
+            f"{p['left']}−{p['right']} {fmt_signed(p['delta_pp'])} pp {fmt_ci(*p['ci95_pp'])}"
+            f"（{p['improved']} 升 / {p['worse']} 降，区间{'排除' if p['excludes_zero'] else '包含'} 0）"
+            for p in rows if (p['left'], p['right']) in key_contrasts) + '。\n'
+
+    parts.append('### 6.1 末轮（`latest.pth`，第 75 轮）\n')
     parts.append(md_table(T['paired']['columns'], T['paired']['rows'], T['paired']['align']) + '\n')
-    parts.append('关键对照：' + '；'.join(
-        f"{p['left']}−{p['right']} {fmt_signed(p['delta_pp'])} pp {fmt_ci(*p['ci95_pp'])}"
-        f"（{p['improved']} 升 / {p['worse']} 降，区间{'排除' if p['excludes_zero'] else '包含'} 0）"
-        for p in pairs if (p['left'], p['right']) in
-        [('R2', 'R0'), ('R5U', 'R0'), ('R5U', 'R2'), ('R5', 'R0'), ('R5', 'R2'), ('R5', 'R4'), ('R5', 'R5U'),
-         ('R5U', 'R2U'), ('R5U', 'R4'), ('R5U', 'R4U'), ('R4', 'R2'), ('R4U', 'R2'), ('R4', 'R2U'),
-         ('R4U', 'R2U'), ('R3', 'R2'), ('R3U', 'R2U'), ('R2U', 'R0'), ('R2', 'R2U'), ('R3', 'R3U'), ('R4', 'R4U')]
-    ) + '。\n')
+    parts.append(key_text(pairs))
+    if T.get('paired_best') and T['paired_best']['rows']:
+        parts.append('### 6.2 最佳轮（`best.pth`，各模型自己的最佳轮）\n')
+        parts.append('对比组合与 6.1 相同，逐病例差值来自 `best.pth` 的专项评估；没有对应的已存 `pair_*.txt`。'
+                     '各模型的最佳轮不同，差值同时包含“轮次”和“病例”两方面的变化。\n')
+        parts.append(md_table(T['paired_best']['columns'], T['paired_best']['rows'], T['paired_best']['align']) + '\n')
+        parts.append(key_text(pairs_best or []))
 
     # 7
     parts.append('## 7. 数据来源、哈希与复核\n')
@@ -1450,6 +1672,8 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
                  f'{n_vals} 次完整验证（每模型 15 次，第 5–75 轮每 5 轮一次）、'
                  f'每次 13 项 Dice 均值与日志 mDice 的一致性、Present/missed/high_conf_bg 与逐病例重算的一致性、'
                  f'eval 训练深度 mDice 与 metrics 末轮 `student.mdice` 完全一致（偏差 <1e-9）、'
+                 f'最佳轮评估的训练深度 mDice、13 个器官 Dice、漏检、Present 与高置信背景率与日志最佳轮完全一致、'
+                 f'最佳轮就是末轮的模型 `best.pth` 与 `latest.pth` 权重逐张量相同、'
                  f'前景体素数跨模型/跨步一致、划分 SHA 一致、'
                  f'{2 * per_arm} 份检查点（每模型 `best.pth` + `latest.pth`）存在且非空、'
                  f'配置/指标/代码哈希与记录快照一致。\n')
@@ -1465,7 +1689,24 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
                     f"未跟踪的 `utils/loop_cuda_eval.py`，`{helper_hash}`）；其余模型使用已提交快照中的参考实现。"
                     if cuda_arms else '')
                  + '评估代码列仍使用训练快照 `code/loop_inference.py`；各模型训练深度 mDice 与 metrics 末轮完全一致。'
-                   '未重新加载权重推理。\n')
+                   '末轮数字未重新加载权重推理。\n')
+    best_info = report['provenance'].get('best_evals', {})
+    best_arms = [a for a in completed if a in best_info]
+    if best_arms:
+        parts.append('### 最佳轮评估文件\n')
+        parts.append('2026-12-17 用同一个 `scripts/eval_recurrent_unet_steps.py`（同一未提交 CUDA 路径）在 GPU 7 上'
+                     '对 `best.pth` 重新推理，单进程显存上限 9.6 GiB，评估步数与末轮表相同，未重测时延；'
+                     '文件在 `/home/hongyu/SemiGen/results/loop_unet_flare10_best/`。'
+                     '最佳轮就是末轮的模型（`best.pth` 与 `latest.pth` 权重逐张量相同）直接沿用末轮评估。\n')
+        rows = []
+        for arm in best_arms:
+            info = best_info[arm]
+            rows.append([arm, str(A[arm]['best']['round']),
+                         '专项 `best.pth` 评估' if info['path'] else '沿用末轮评估（权重相同）',
+                         f"`{Path(info['path']).name}`" if info['path'] else '—',
+                         info['sha256_12'] or '—', info['mtime_beijing'] or '—'])
+        parts.append(md_table(['模型', '最佳轮', '来源', '文件', 'SHA-256 前 12 位', '写入时间（北京）'], rows,
+                              ['l', 'r', 'l', 'l', 'c', 'c']) + '\n')
 
     # 8
     parts.append('## 8. 待完成运行与计划\n')
@@ -1510,7 +1751,8 @@ def _organ_delta_note(A, left, right) -> str:
             + '；降幅前三：' + '、'.join(f'{ORGANS_ZH[i]} {fmt_signed(d[i], 2)}' for i in order[:3]) + '。')
 
 
-def build_anomalies(arms, completed, pending, pairs, paired_cases, validation, ctx, snapshot) -> list[str]:
+def build_anomalies(arms, completed, pending, pairs, paired_cases, validation, ctx, snapshot,
+                   pairs_best=None) -> list[str]:
     A = arms
     notes: list[str] = []
     notes.append('所有比较均为同一划分（labeled 10 例、val 20 例）下的单次运行（seed 2026）；'
@@ -1546,8 +1788,9 @@ def build_anomalies(arms, completed, pending, pairs, paired_cases, validation, c
         notes.append(f"{'、'.join(ckpt_on)} 启用激活检查点；{'、'.join(ckpt_off)} 未启用。"
                      '因此训练小时数受重计算影响，不能与前几组线性外推；启用检查点的模型峰值显存为 '
                      + '、'.join(f'{a} {A[a]["peak_GiB"]:.3f}' for a in ckpt_on) + ' GiB' + lower + ' GiB。')
-    notes.append('最佳轮分数来自训练日志的 15 次验证；本次未重新加载 `best.pth` 推理。'
-                 'eval JSON 只评估 `latest.pth`（第 75 轮，训练深度）；`best.pth`/`latest.pth` 均存在且非空。')
+    notes.append('最佳轮的总体、Present、漏检与分器官表来自训练日志的 15 次验证；末轮的图、配对与推理深度表只评估 '
+                 '`latest.pth`（第 75 轮，训练深度）；最佳轮的推理深度与逐病例配对来自 `best.pth` 的专项评估。'
+                 '`best.pth`/`latest.pth` 均存在且非空。')
     notes.append('推理深度：' + inference_depth_summary(A, completed))
     key_pairs = [('R2', 'R0'), ('R5U', 'R0'), ('R5U', 'R2'), ('R5', 'R0'), ('R5', 'R2'), ('R5', 'R4'),
                  ('R5', 'R5U'), ('R5U', 'R2U'), ('R5U', 'R4'), ('R5U', 'R4U'), ('R5', 'R2U'), ('R5', 'R4U'),
@@ -1577,8 +1820,35 @@ def build_anomalies(arms, completed, pending, pairs, paired_cases, validation, c
         notes.append('高置信背景误判率均值（13 个器官的末轮均值）：'
                      + '，'.join(f"{a} {float(np.mean(A[a]['last']['high_conf_bg_pct'])):.2f}%" for a in bg_arms)
                      + '。该指标跨病例累加体素数后计算，低值表示更少的真值器官体素被高置信判为背景。')
+    best_done = [a for a in completed if A[a]['best_eval'] is not None]
+    if len(best_done) < len(completed):
+        notes.append('没有最佳轮评估、未进入最佳轮图表的模型：'
+                     + '、'.join(a for a in completed if a not in best_done) + '。')
+    if best_done:
+        dedicated = [a for a in best_done if A[a]['best_eval']['source'] == 'best.pth evaluation']
+        reused = [a for a in best_done if a not in dedicated]
+        notes.append(f"最佳轮评估：{'、'.join(dedicated)} 的 `best.pth` 已于 2026-12-17 用同一评估脚本重新推理"
+                     "（SemiGen 工作区未提交的 CUDA 路径，GPU 7，单进程显存上限 9.6 GiB），"
+                     f"文件在 `results/loop_unet_flare10_best/`；{'、'.join(reused)} 的最佳轮就是末轮，"
+                     "`best.pth` 与 `latest.pth` 权重逐张量相同，直接沿用末轮评估。"
+                     "每份最佳轮评估在训练深度上的 mDice、13 个器官 Dice、漏检、Present 与高置信背景率"
+                     "都与训练日志最佳轮的记录完全一致（偏差 <1e-9）。")
+    if pairs_best:
+        pieces = []
+        for left, right in (('R2', 'R0'), ('R5U', 'R0'), ('R5U', 'R2'), ('R5', 'R0'), ('R5', 'R2'), ('R5', 'R4'),
+                            ('R5', 'R5U'), ('R4', 'R4U'), ('R3', 'R3U'), ('R2', 'R2U')):
+            q = next((x for x in pairs_best if x['left'] == left and x['right'] == right), None)
+            if q:
+                pieces.append(f"{left}−{right} {fmt_signed(q['delta_pp'])} pp {fmt_ci(*q['ci95_pp'])}"
+                              f"（{q['improved']} 升 / {q['worse']} 降，区间{'排除' if q['excludes_zero'] else '包含'} 0）")
+        notes.append('最佳轮（`best.pth`）的关键配对对比：' + '；'.join(pieces) + '。'
+                     '最佳轮的逐病例结果来自新的 `best.pth` 评估，没有对应的已存 `pair_*.txt`。')
+    best_depth = [a for a in completed if A[a]['inference_depth_best'] is not None]
+    if best_depth:
+        notes.append('最佳轮推理深度：' + inference_depth_summary(A, completed, 'inference_depth_best'))
     notes.append(f"复核检查共 {validation['n_checks']} 项，全部通过（{len(completed)} 个完成模型）。"
-                 f"注意：`best.pth` 未重新加载推理；评估只针对 `latest.pth`；未计算 HD95、独立测试集或多种子方差。")
+                 f"注意：`best.pth` 的推理深度与逐病例结果来自 2026-12-17 的专项评估，"
+                 f"其余对比仍只针对 `latest.pth`；未计算 HD95、独立测试集或多种子方差。")
     return notes
 
 
@@ -1671,6 +1941,44 @@ def fig_validation(arms, completed, pending, snapshot, path: Path) -> None:
     plt.close(fig)
 
 
+def _cost_vs_score(ax, arms, completed, pending, which: str = 'last') -> None:
+    """Training hours against the final ('last') or the best-round ('best') validation mDice."""
+    offsets = {
+        'R0': (9, 3, 'left', 'center'), 'R2': (0, 12, 'center', 'bottom'),
+        'R2U': (0, -15, 'center', 'top'), 'R3': (0, -15, 'center', 'top'),
+        'R3U': (0, 11, 'center', 'bottom'), 'R4': (8, 0, 'left', 'center'),
+        'R4U': (-4, 11, 'center', 'bottom'), 'R5': (8, 2, 'left', 'center'),
+        'R5U': (8, 2, 'left', 'center'), 'R6': (8, 2, 'left', 'center'),
+        'R6U': (8, 2, 'left', 'center'), 'R7': (8, 2, 'left', 'center'),
+        'R7U': (8, 2, 'left', 'center'),
+    }
+    shown = [arms[arm] for arm in completed]
+    for arm in completed:
+        a = arms[arm]
+        independent = arm_is_independent(arm)
+        ax.scatter(a['train_hours'], a[which]['mdice_pct'], s=165, color=COLORS[arm],
+                   marker='s' if independent else 'o', edgecolor='white', linewidth=1.1, zorder=4)
+        dx, dy, ha, va = offsets.get(arm, (8, 3, 'left', 'center'))
+        ax.annotate(arm, (a['train_hours'], a[which]['mdice_pct']), xytext=(dx, dy),
+                    textcoords='offset points', ha=ha, va=va, fontsize=11.0,
+                    color=COLORS[arm], fontweight='bold')
+    max_h = max(a['train_hours'] for a in shown)
+    ax.set_xlim(0.8, max(9.9, max_h + 0.95))
+    # keep the lowest score inside the axis (R5 ends below the default 72.3)
+    y_min = min(72.3, np.floor((min(a[which]['mdice_pct'] for a in shown) - 0.45) * 2) / 2)
+    ax.set_ylim(y_min, 77.0)
+    ax.set_yticks([float(v) for v in np.arange(np.ceil(y_min), 77.0 + 1e-9, 1.0)])
+    ax.set_xlabel('Training hours')
+    ax.set_ylabel('Final mDice (%)' if which == 'last' else 'Best-round mDice (%)')
+    _style_axes(ax, 'both')
+    _panel_title(ax, 'Training cost vs. final score' if which == 'last' else 'Training cost vs. best-round score')
+    flag, note = _pending_note(pending)
+    if flag:
+        ax.text(0.02, 0.04, 'Not included: ' + note, transform=ax.transAxes,
+                ha='left', va='bottom', fontsize=9.2, color=MUTED, style='italic',
+                bbox=dict(facecolor='white', edgecolor='none', alpha=0.85, pad=1.5))
+
+
 def fig_training(arms, completed, pending, snapshot, path: Path) -> None:
     shared = ['R0'] + [a for a in completed if a != 'R0' and not arm_is_independent(a)]
     indep = ['R0'] + [a for a in completed if arm_is_independent(a)]
@@ -1697,14 +2005,12 @@ def fig_training(arms, completed, pending, snapshot, path: Path) -> None:
 
     # (c) shared minus independent at the same depth
     ax = axes[1, 0]
-    plotted = []
     for d in range(2, 8):
         s, u = f'R{d}', f'R{d}U'
         if s in arms and u in arms:
             xs = list(arms[s]['validation']['rounds'])
             ys = [a - b for a, b in zip(arms[s]['validation']['mdice_pct'], arms[u]['validation']['mdice_pct'])]
             ax.plot(xs, ys, color=COLORS[s], lw=2.0, marker='o', ms=4.6, label=f'{d} steps')
-            plotted.append(d)
     ax.axhline(0, color=INK, lw=1.0)
     ax.set_xlim(4, 76)
     ax.set_xticks(list(range(10, 71, 10)))
@@ -1722,68 +2028,51 @@ def fig_training(arms, completed, pending, snapshot, path: Path) -> None:
                 bbox=dict(facecolor='white', edgecolor='none', alpha=0.85, pad=1.5))
 
     # (d) accuracy against training cost
-    ax = axes[1, 1]
-    offsets = {
-        'R0': (9, 3, 'left', 'center'), 'R2': (0, 12, 'center', 'bottom'),
-        'R2U': (0, -15, 'center', 'top'), 'R3': (0, -15, 'center', 'top'),
-        'R3U': (0, 11, 'center', 'bottom'), 'R4': (8, 0, 'left', 'center'),
-        'R4U': (-4, 11, 'center', 'bottom'), 'R5': (8, 2, 'left', 'center'),
-        'R5U': (8, 2, 'left', 'center'), 'R6': (8, 2, 'left', 'center'),
-        'R6U': (8, 2, 'left', 'center'), 'R7': (8, 2, 'left', 'center'),
-        'R7U': (8, 2, 'left', 'center'),
-    }
-    for arm in completed:
-        a = arms[arm]
-        independent = arm_is_independent(arm)
-        ax.scatter(a['train_hours'], a['last']['mdice_pct'], s=165, color=COLORS[arm],
-                   marker='s' if independent else 'o', edgecolor='white', linewidth=1.1, zorder=4)
-        dx, dy, ha, va = offsets.get(arm, (8, 3, 'left', 'center'))
-        ax.annotate(arm, (a['train_hours'], a['last']['mdice_pct']), xytext=(dx, dy),
-                    textcoords='offset points', ha=ha, va=va, fontsize=11.0,
-                    color=COLORS[arm], fontweight='bold')
-    max_h = max(a['train_hours'] for a in arms.values())
-    ax.set_xlim(0.8, max(9.9, max_h + 0.95))
-    # keep the lowest final score inside the axis (R5 ends below the default 72.3)
-    y_min = min(72.3, np.floor((min(a['last']['mdice_pct'] for a in arms.values()) - 0.45) * 2) / 2)
-    ax.set_ylim(y_min, 77.0)
-    ax.set_yticks([float(v) for v in np.arange(np.ceil(y_min), 77.0 + 1e-9, 1.0)])
-    ax.set_xlabel('Training hours')
-    ax.set_ylabel('Final mDice (%)')
-    _style_axes(ax, 'both')
-    _panel_title(ax, 'Training cost vs. final score')
-    flag, note = _pending_note(pending)
-    if flag:
-        ax.text(0.02, 0.04, 'Not included: ' + note, transform=ax.transAxes,
-                ha='left', va='bottom', fontsize=9.2, color=MUTED, style='italic',
-                bbox=dict(facecolor='white', edgecolor='none', alpha=0.85, pad=1.5))
+    _cost_vs_score(axes[1, 1], arms, completed, pending, which='last')
     _fig_footer(fig, _scope_note(pending, snapshot))
     fig.savefig(path)
     plt.close(fig)
 
 
-def fig_organs(arms, completed, pending, snapshot, path: Path) -> None:
+def fig_training_cost_best(arms, completed, pending, snapshot, path: Path) -> None:
+    """The best-round counterpart of training.png panel (d)."""
+    fig, ax = plt.subplots(1, 1, figsize=(8.15, 5.6), dpi=SAVE_DPI, layout='constrained')
+    _cost_vs_score(ax, arms, completed, pending, which='best')
+    rounds = ', '.join(f'{arm} {arms[arm]["best"]["round"]}' for arm in completed)
+    flag, note = _pending_note(pending)
+    foot = (f'Best validation round of each model (best.pth): {rounds}.\n'
+            + (f'Not included: {note}.\n' if flag else '')
+            + 'One seed (2026); training hours are the same as in training.png.')
+    _fig_footer(fig, foot, bottom=0.16 if flag else 0.105, y=0.012, size=9.2)  # three footer lines / two
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def fig_organs(arms, completed, pending, snapshot, path: Path, which: str = 'last') -> None:
+    """Organ Dice of the final epoch ('last') or of each model's best validation round ('best')."""
     r0 = arms['R0']
     change_arms = [a for a in completed if a != 'R0']
     fig = plt.figure(figsize=(17.7, 9.08), dpi=SAVE_DPI, layout='constrained')
     gs = fig.add_gridspec(1, 2, width_ratios=[len(completed), max(len(change_arms), 1)], wspace=0.045)
     ax1 = fig.add_subplot(gs[0, 0])
     ax2 = fig.add_subplot(gs[0, 1])
+    labels = completed if which == 'last' else [f'{a}\n(round {arms[a]["best"]["round"]})' for a in completed]
 
-    mat = np.array([[arms[arm]['last']['dice_pct'][i] for arm in completed] for i in range(N_ORGANS)])
+    mat = np.array([[arms[arm][which]['dice_pct'][i] for arm in completed] for i in range(N_ORGANS)])
     ax1.imshow(mat, cmap='Blues', vmin=35, vmax=100, aspect='auto', interpolation='nearest')
     for r in range(N_ORGANS):
         for c in range(len(completed)):
             ax1.text(c, r, f'{mat[r, c]:.2f}', ha='center', va='center', fontsize=12.0, color='white')
     ax1.set_yticks(range(N_ORGANS), ORGANS_EN, fontsize=11.5)
-    ax1.set_xticks(range(len(completed)), completed, fontsize=11.5)
+    ax1.set_xticks(range(len(completed)), labels, fontsize=11.5)
     ax1.xaxis.tick_top()
     ax1.tick_params(axis='x', length=3, width=0.8, colors=INK, top=True, bottom=False)
     ax1.tick_params(axis='y', length=3, width=0.8, colors=INK)
-    for s in ax1.spines.values():
-        s.set_visible(False)
-    _panel_title(ax1, 'Final Dice (%)')
+    for s_ in ax1.spines.values():
+        s_.set_visible(False)
+    _panel_title(ax1, 'Final Dice (%)' if which == 'last' else 'Best-round Dice (%)')
 
-    chg = np.array([[arms[arm]['last']['dice_pct'][i] - r0['last']['dice_pct'][i] for arm in change_arms]
+    chg = np.array([[arms[arm][which]['dice_pct'][i] - r0[which]['dice_pct'][i] for arm in change_arms]
                     for i in range(N_ORGANS)])
     vmax = float(max(abs(chg).max(), 0.1))
     cmap = plt.get_cmap('RdBu')
@@ -1797,13 +2086,16 @@ def fig_organs(arms, completed, pending, snapshot, path: Path) -> None:
     ax2.set_xticks(range(len(change_arms)), change_arms, fontsize=11.5)
     ax2.xaxis.tick_top()
     ax2.tick_params(axis='x', length=3, width=0.8, colors=INK, top=True, bottom=False)
-    for s in ax2.spines.values():
-        s.set_visible(False)
+    for s_ in ax2.spines.values():
+        s_.set_visible(False)
     _panel_title(ax2, 'Change from R0 (pp)')
 
     flag, note = _pending_note(pending)
-    foot = ('Final epoch (round 75, latest.pth). '
-            + (f'Not included: {note}. ' if flag else '')
+    if which == 'last':
+        head = 'Final epoch (round 75, latest.pth). '
+    else:
+        head = 'Best validation round of each model (best.pth; round in brackets under the label). '
+    foot = (head + (f'Not included: {note}. ' if flag else '')
             + 'One seed (2026); case-bootstrap 95% CIs cover case sampling only, not seed variability.')
     _fig_footer(fig, foot)
     fig.savefig(path)
@@ -1861,10 +2153,11 @@ def fig_trajectories(arms, completed, pending, snapshot, path: Path) -> None:
     plt.close(fig)
 
 
-def _depth_curve(ax, arm_list, arms, title: str, pending, snapshot, note_y: float = 0.965) -> None:
-    max_step = max(r['step'] for arm in arm_list for r in arms[arm]['inference_depth'])
+def _depth_curve(ax, arm_list, arms, title: str, pending, note_y: float = 0.965,
+                 rows_key: str = 'inference_depth') -> None:
+    max_step = max(r['step'] for arm in arm_list for r in arms[arm][rows_key])
     for arm in arm_list:
-        rows = arms[arm]['inference_depth']
+        rows = arms[arm][rows_key]
         color = COLORS[arm]
         ax.plot([r['step'] for r in rows], [r['mdice_pct'] for r in rows], color=color, lw=2.0,
                 ls=(0, (5, 2)) if arm_is_independent(arm) else '-', zorder=2)
@@ -1884,9 +2177,9 @@ def _depth_curve(ax, arm_list, arms, title: str, pending, snapshot, note_y: floa
                 ax.annotate(f"T{r['step']} {v:.2f}", (r['step'], v), xytext=(dx, dy),
                             textcoords='offset points', ha='center', va='top' if dy < 0 else 'bottom',
                             fontsize=9.2, color=color)
-    r0 = arms['R0']['last']['mdice_pct']
-    ax.axhline(r0, color=COLORS['R0'], lw=1.5, ls='--', zorder=1)
-    ax.annotate(f'R0 T1 {r0:.2f}', xy=(0.72, r0), xytext=(2, 6), textcoords='offset points',
+    baseline = arms['R0']['last' if rows_key == 'inference_depth' else 'best']['mdice_pct']
+    ax.axhline(baseline, color=COLORS['R0'], lw=1.5, ls='--', zorder=1)
+    ax.annotate(f'R0 T1 {baseline:.2f}', xy=(0.72, baseline), xytext=(2, 6), textcoords='offset points',
                 ha='left', va='bottom', fontsize=9.4, color=COLORS['R0'])
     ax.set_xlim(0.6, max_step + 0.55)
     ax.set_xticks(list(range(1, max_step + 1)))
@@ -1902,22 +2195,22 @@ def _depth_curve(ax, arm_list, arms, title: str, pending, snapshot, note_y: floa
                 ha='right', va='top', fontsize=9.2, color=MUTED, style='italic')
 
 
-def _depth_bar_panel(ax, groups, arms, title: str, pending, snapshot, pending_text: str,
-                     ylim=(0.007, 320.0)) -> None:
+def _depth_bar_panel(ax, groups, arms, title: str, pending_text: str, ylim=(0.007, 320.0),
+                     rows_key: str = 'inference_depth') -> None:
     x = 0.0
     positions, labels, trained_flags = [], [], []
     group_starts = []
     for arm, steps in groups:
-        rows = {r['step']: r for r in arms[arm]['inference_depth']}
+        rows = {r['step']: r for r in arms[arm][rows_key]}
         first = None
-        for s in steps:
-            r = rows.get(s)
+        for s_ in steps:
+            r = rows.get(s_)
             if r is None:
                 continue
             if first is None:
                 first = x
             positions.append(x)
-            labels.append(f"{arm} T{s}" + ('*' if r['trained'] else ''))
+            labels.append(f"{arm} T{s_}" + ('*' if r['trained'] else ''))
             trained_flags.append(r['trained'])
             ax.bar(x, max(r['mdice_pct'], ylim[0]), width=0.78, color=COLORS[arm],
                    alpha=1.0 if r['trained'] else 0.58, edgecolor=INK if r['trained'] else 'white',
@@ -1950,35 +2243,41 @@ def _depth_bar_panel(ax, groups, arms, title: str, pending, snapshot, pending_te
                 ha='right', va='top', fontsize=9.2, color=MUTED, style='italic')
 
 
-def fig_inference_depth(arms, completed, pending, snapshot, path: Path) -> None:
+def fig_inference_depth(arms, completed, pending, snapshot, path: Path, which: str = 'last') -> None:
+    """Inference-depth figure of the final epoch (latest.pth) or of the best round (best.pth)."""
+    rows_key = 'inference_depth' if which == 'last' else 'inference_depth_best'
+    done = [a for a in completed if arms[a][rows_key] is not None]
     fig, axes = plt.subplots(2, 2, figsize=(17.7, 11.6), dpi=SAVE_DPI, layout='constrained')
-    shared = [a for a in completed if a != 'R0' and not arm_is_independent(a)]
-    indep = [a for a in completed if arm_is_independent(a)]
+    shared = [a for a in done if a != 'R0' and not arm_is_independent(a)]
+    indep = [a for a in done if arm_is_independent(a)]
     _depth_curve(axes[0, 0], shared, arms, '(a) Shared weights: mDice by step (filled = trained depth)',
-                 pending, snapshot)
+                 pending, rows_key=rows_key)
     _depth_curve(axes[0, 1], indep, arms, '(b) Independent weights: mDice by step (filled = trained depth)',
-                 pending, snapshot, note_y=0.60)
-    beyond = [(a, list(range(arm_depth(a), max(r['step'] for r in arms[a]['inference_depth']) + 1)))
-              for a in shared if max(r['step'] for r in arms[a]['inference_depth']) > arm_depth(a)]
+                 pending, note_y=0.60, rows_key=rows_key)
+    beyond = [(a, list(range(arm_depth(a), max(r['step'] for r in arms[a][rows_key]) + 1)))
+              for a in shared if max(r['step'] for r in arms[a][rows_key]) > arm_depth(a)]
     _depth_bar_panel(axes[1, 0], beyond, arms,
                      '(c) Beyond training: collapse (log scale; * = trained depth)',
-                     pending, snapshot, _pending_eval_text(pending, 'beyond'))
+                     _pending_eval_text(pending, 'beyond'), rows_key=rows_key)
     early = [(a, list(range(1, arm_depth(a) + 1))) for a in shared] + \
             [(a, list(range(1, arm_depth(a) + 1))) for a in indep]
     _depth_bar_panel(axes[1, 1], early, arms,
                      '(d) Early exits: collapse (log scale; * = trained depth)',
-                     pending, snapshot, _pending_eval_text(pending, 'early'))
-    fig.suptitle('Inference depth: trained, early-exit and beyond-training steps (latest.pth, final epoch)',
+                     _pending_eval_text(pending, 'early'), rows_key=rows_key)
+    checkpoint = '(latest.pth, final epoch)' if which == 'last' else '(best.pth, best validation round of each model)'
+    fig.suptitle('Inference depth: trained, early-exit and beyond-training steps ' + checkpoint,
                  fontweight='bold', fontsize=15.5)
     _fig_footer(fig, _scope_note(pending, snapshot))
     fig.savefig(path)
     plt.close(fig)
 
 
-def fig_paired_cases(arms, completed, pending, pairs, paired_cases, snapshot, path: Path) -> None:
+def fig_paired_cases(arms, completed, pending, pairs, paired_cases, snapshot, path: Path,
+                     which: str = 'last') -> None:
+    """Per-case paired differences from the final ('last') or the best-round ('best') evaluation."""
     contrasts = [c for c in PAIRED_CASES if f'{c[0]}-{c[1]}' in paired_cases]
     r0 = arms['R0']
-    case_dice = {c['case_index']: c['mdice_pct'] for c in r0['cases']}
+    case_dice = {c['case_index']: c['mdice_pct'] for c in (r0['cases'] if which == 'last' else r0['best_cases'])}
     all_deltas = [c['delta_pp'] for key in paired_cases for c in paired_cases[key]['cases']]
     maxabs = max(abs(v) for v in all_deltas) if all_deltas else 5.0
     lim = maxabs * 1.18
@@ -2020,12 +2319,13 @@ def fig_paired_cases(arms, completed, pending, pairs, paired_cases, snapshot, pa
                 transform=ax.transAxes, ha='left', va='top', fontsize=9.6, color=INK,
                 linespacing=1.25,
                 bbox=dict(facecolor='white', edgecolor='none', alpha=0.86, pad=2.0))
-    fig.suptitle('Per-case paired differences at the trained depth (blue = left better, red = left worse)',
+    when = 'final round, latest.pth' if which == 'last' else 'best validation round of each model, best.pth'
+    fig.suptitle(f'Per-case paired differences at the trained depth ({when}; blue = left better, red = left worse)',
                  fontweight='bold', fontsize=15.5)
+    gaps = _incomplete_pairs(arms, pending, zh=False)
     foot = ('Bars = left − right per validation case; dashed = mean; band = 95% case-bootstrap CI '
             '(5,000 resamples, seed 2026). Cases ordered by R0 T1 case mDice (hardest first); common y-axis.\n'
             'One seed (2026): intervals cover case sampling only, not seed variability.')
-    gaps = _incomplete_pairs(arms, pending, zh=False)
     if gaps:
         foot += ' Same-depth pairs still missing: ' + '; '.join(gaps) + '.'
     _fig_footer(fig, foot, bottom=0.050, y=0.008, size=8.8)
@@ -2034,7 +2334,7 @@ def fig_paired_cases(arms, completed, pending, pairs, paired_cases, snapshot, pa
 
 
 def render_figures(arms, completed, pending, pairs, paired_cases, figures_dir: Path,
-                   snapshot: datetime, ctx, args) -> dict:
+                   snapshot: datetime, ctx, args, pairs_best=None, paired_cases_best=None) -> dict:
     _apply_style()
     figures_dir.mkdir(parents=True, exist_ok=True)
     jobs = [
@@ -2046,6 +2346,19 @@ def render_figures(arms, completed, pending, pairs, paired_cases, figures_dir: P
         ('paired_cases.png', lambda p: fig_paired_cases(arms, completed, pending, pairs, paired_cases,
                                                         snapshot, p)),
     ]
+    # best-round counterparts of the exhibits that otherwise show the final epoch only
+    best_done = [a for a in completed if arms[a]['rep_best'] is not None]
+    if best_done:
+        jobs += [
+            ('organs_best.png', lambda p: fig_organs(arms, best_done, pending, snapshot, p, which='best')),
+            ('training_cost_best.png',
+             lambda p: fig_training_cost_best(arms, best_done, pending, snapshot, p)),
+            ('inference_depth_best.png',
+             lambda p: fig_inference_depth(arms, best_done, pending, snapshot, p, which='best')),
+            ('paired_cases_best.png',
+             lambda p: fig_paired_cases(arms, best_done, pending, pairs_best or [], paired_cases_best or {},
+                                        snapshot, p, which='best')),
+        ]
     out = {}
     for name, fn in jobs:
         path = figures_dir / name
@@ -2066,7 +2379,8 @@ def parse_args(argv=None):
     p.add_argument('--out', type=Path, default=REPO_ROOT / 'results' / 'loop_unet_flare10_analysis',
                    help='output directory for report.json, tables.md and pairs.json')
     p.add_argument('--figures-dir', type=Path, default=REPO_ROOT / 'docs' / 'figures' / 'loop_unet_flare10',
-                   help='output directory for the six PNG figures')
+                   help='output directory for the PNG figures (six on the final epoch, four *_best.png on the '
+                        'best round when best.pth evaluations are available)')
     p.add_argument('--pending-root', type=Path, default=None,
                    help='directory with plan.txt / queue.log / pending run logs; '
                         'default: the loop_unet_flare10_4to7 eval dir when present')
@@ -2131,7 +2445,7 @@ def main(argv=None):
     arms: dict[str, dict] = {}
     for arm in completed:
         run, ev = runs[arm], evals[arm]
-        a = load_completed_arm(arm, run, ev)
+        a = load_completed_arm(arm, run, ev, ctx['best_evals'].get(arm))
         arms[arm] = a
         validate_arm(a, run, ev, checks)
 
@@ -2163,6 +2477,10 @@ def main(argv=None):
 
     pairs = build_pairs(arms, completed, ctx['saved_pairs'], args.bootstrap_reps)
     paired_cases = build_paired_cases(arms, pairs)
+    # the same contrasts at each model's best validation round (best.pth)
+    best_arms = [arm for arm in completed if arms[arm]['rep_best'] is not None]
+    pairs_best = build_pairs(arms, best_arms, {}, args.bootstrap_reps, rep_key='rep_best')
+    paired_cases_best = build_paired_cases(arms, pairs_best, key='best_cases_by_step')
     pending = build_pending(ctx, all_arms, completed, args, eval_roots, snapshot)
     validation = {
         'passed': True, 'n_checks': len(checks.items),
@@ -2176,6 +2494,8 @@ def main(argv=None):
                                     if a['files'][k]['exists'] and a['files'][k]['bytes'] > 0),
             'pairs_verified_against_saved': sum(1 for p in pairs if p['matches_saved_pair_file']),
             'pairs_with_saved_file': sum(1 for p in pairs if p['saved_pair_file'] is not None),
+            'n_pairs_best': len(pairs_best),
+            'arms_with_best_eval': best_arms,
         },
     }
     notes = ctx['notes'] + []
@@ -2184,26 +2504,31 @@ def main(argv=None):
     if not args.no_figures:
         args.figures_dir.mkdir(parents=True, exist_ok=True)
         figures = render_figures(arms, completed, pending, pairs, paired_cases, args.figures_dir, snapshot,
-                                 ctx, args)
-    anomalies = build_anomalies(arms, completed, pending, pairs, paired_cases, validation, ctx, snapshot)
+                                 ctx, args, pairs_best, paired_cases_best)
+    anomalies = build_anomalies(arms, completed, pending, pairs, paired_cases, validation, ctx, snapshot,
+                                pairs_best)
     anomalies = anomalies + [n for n in notes if n not in anomalies]
 
-    tables = build_tables(ctx, arms, completed, pairs, paired_cases, pending, validation, anomalies, snapshot)
+    tables = build_tables(ctx, arms, completed, pairs, paired_cases, pending, validation, anomalies, snapshot,
+                          pairs_best)
     report = build_report(args, snapshot, ctx, arms, completed, pending, all_arms, pairs, paired_cases,
-                          tables, validation, anomalies, figures, eval_roots)
+                          tables, validation, anomalies, figures, eval_roots, pairs_best, paired_cases_best)
     report['anomalies'] = anomalies
     report['pairs'] = pairs
     report['paired_cases'] = paired_cases
+    report['pairs_best'] = pairs_best
+    report['paired_cases_best'] = paired_cases_best
     report['provenance'] = build_provenance(args, arms, completed, pending)
 
     report_path = args.out / 'report.json'
     tables_path = args.out / 'tables.md'
     pairs_path = args.out / 'pairs.json'
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    pairs_path.write_text(json.dumps({'pairs': pairs, 'paired_cases': paired_cases}, ensure_ascii=False, indent=2)
-                          + '\n', encoding='utf-8')
+    pairs_path.write_text(json.dumps({'pairs': pairs, 'paired_cases': paired_cases,
+                                      'pairs_best': pairs_best, 'paired_cases_best': paired_cases_best},
+                                     ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     md = render_tables_md(report, tables, completed, pending, validation, anomalies, ctx, args,
-                          snapshot, pairs, paired_cases)
+                          snapshot, pairs, paired_cases, pairs_best)
     tables_path.write_text(md + '\n', encoding='utf-8')
     print(f'Wrote {report_path}')
     print(f'Wrote {tables_path}')
@@ -2213,7 +2538,8 @@ def main(argv=None):
             print(f"figure {name}: {meta['width']}x{meta['height']} px, {meta['bytes']} bytes")
     print(f"Completed arms: {', '.join(completed)}")
     print('Pending: ' + ', '.join(f"{k} ({v['status']})" for k, v in pending['arms'].items()))
-    print(f"Pairs: {len(pairs)}; paired cases: {len(paired_cases)}; snapshot: {pending['snapshot_beijing']}")
+    print(f"Pairs: {len(pairs)}; paired cases: {len(paired_cases)}; best-round pairs: {len(pairs_best)} "
+          f"({len(best_arms)} arms); snapshot: {pending['snapshot_beijing']}")
     return 0
 
 
