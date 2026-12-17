@@ -1106,21 +1106,20 @@ def build_tables(ctx, arms: dict[str, dict], completed: list[str], pairs: list[d
         + (f"（{info.get('completed_epochs', 0)}/75 轮）" if info['status'] == 'running' else '')
         for arm, info in pending['arms'].items())
 
-    # 1. overall
+    # Rank each arm at its own best validation epoch, before rounding.
     rows = []
-    for arm in completed:
+    for arm in sorted(completed, key=lambda k: A[k]['best']['mdice_pct'], reverse=True):
         a = A[arm]
+        score = a['best']['mdice_pct']
+        delta = score - r0['best']['mdice_pct']
         rows.append([
-            arm, fmt_pct(a['last']['mdice_pct'], 3), fmt_signed(a['last']['mdice_pct'] - r0['last']['mdice_pct'], 3),
-            fmt_pct(a['last']['present_pct'], 3), str(a['last']['missed']),
-            str(a['best']['round']), fmt_pct(a['best']['mdice_pct'], 3),
-            fmt_pct(a['best']['present_pct'], 3), str(a['best']['missed']),
+            arm, fmt_pct(score, 3), '—' if arm == 'R0' else fmt_signed(delta, 3),
+            str(a['best']['round']), f"{a['params'] / 1e6:.3f}", f"{a['train_hours']:.2f}",
         ])
     tables.append(dict(
-        key='overall', title='末轮与最佳轮（总体）',
-        columns=['模型', '末轮 mDice', '相对 R0', '末轮 Present', '末轮漏检', '最佳轮', '最佳 mDice',
-                 '最佳轮 Present', '最佳轮漏检'],
-        rows=rows, align=['l'] + ['r'] * 8,
+        key='overall', title='表 1　最佳验证结果与训练成本',
+        columns=['模型', '最佳 mDice（%）', '相对 R0（百分点）', '最佳轮次', '参数量（M）', '训练时长（h）'],
+        rows=rows, align=['l'] + ['r'] * 5,
     ))
 
     # 2. shared vs independent
@@ -1169,7 +1168,7 @@ def build_tables(ctx, arms: dict[str, dict], completed: list[str], pairs: list[d
         ])
     tables.append(dict(
         key='training_cost', title='训练设置与计算成本',
-        columns=['模型', '步数', '设备', '激活检查点', '参数量', '训练小时', '相对 R0', '峰值 GiB',
+        columns=['模型', '步数', '设备', '激活检查点', '参数量', '训练小时', '耗时倍数（R0 = 1）', '峰值 GiB',
                  '末轮平均损失', '平均秒/轮'],
         rows=rows, align=['l'] + ['r'] * 9,
     ))
@@ -1500,68 +1499,14 @@ def render_tables_md(report, tables, completed, pending, validation, anomalies, 
                  '末轮为第 75 轮 `latest.pth`。末轮评估 JSON 评估 `latest.pth`，带 `_best` 后缀的评估 JSON '
                  '评估各模型最佳轮的 `best.pth`。\n')
 
-    # key numbers: the 5-block arms, each against the arms it is most often compared with
-    by_last = sorted(completed, key=lambda k: A[k]['last']['mdice_pct'], reverse=True)
-    by_best = sorted(completed, key=lambda k: A[k]['best']['mdice_pct'], reverse=True)
-    for arm, refs in (('R5', ('R0', 'R2', 'R4', 'R5U')), ('R5U', ('R0', 'R2'))):
-        if arm not in A:
-            continue
-        a = A[arm]
-        s = (f"- **{arm}**（{arm_depth(arm)}-block {'untied' if arm_is_independent(arm) else 'tied'}）："
-             f"末轮 {a['last']['mdice_pct']:.3f}%（{len(completed)} 个模型中第 {by_last.index(arm) + 1}），"
-             f"最佳轮 {a['best']['round']} 的 {a['best']['mdice_pct']:.3f}%（第 {by_best.index(arm) + 1}）；"
-             f"末轮 Present {a['last']['present_pct']:.3f}%，末轮/最佳轮漏检 {a['last']['missed']}/{a['best']['missed']}；"
-             f"参数量 {a['params']:,}，训练 {a['train_hours']:.3f} h（R0 的 {a['train_hours'] / r0['train_hours']:.2f}×），"
-             f"峰值显存 {a['peak_GiB']:.3f} GiB，末轮损失 {a['last_loss']:.6f}。")
-        for ref in refs:
-            p = next((p for p in pairs if p['left'] == arm and p['right'] == ref), None)
-            if p:
-                s += (f" 相对 {ref}：{fmt_signed(p['delta_pp'])} pp，95% CI {fmt_ci(*p['ci95_pp'])}"
-                      f"（{p['improved']} 例提升 / {p['worse']} 例下降）。")
-        parts.append(s + '\n')
-
-    # 1
     parts.append('## 1. 总体结果\n')
     parts.append(T['overall']['title'] + '\n')
     parts.append(md_table(T['overall']['columns'], T['overall']['rows'], T['overall']['align']) + '\n')
-    parts.append('主比较统一使用第 75 轮 `latest.pth`；最佳轮按 15 次验证的最高 `student.mdice` 选取，对应 `best.pth`。'
-                 '轮次从 1 开始，等于日志的 `epoch + 1`。Dice/Present 为百分数；差值以未舍入分数计算，单位为百分点。'
-                 '漏检按病例×器官计数。最佳轮分数来自训练日志，本次未重新加载 `best.pth` 推理。\n')
+    parts.append('各模型取训练深度下 15 次验证中最高的 `student.mdice`。相对 R0 为各自最佳值减去 R0 最佳值，先相减再舍入。轮次从 1 开始。\n')
     parts.append('### 1.1 相同深度下共享权重的影响\n')
     parts.append(md_table(T['shared_vs_independent']['columns'], T['shared_vs_independent']['rows'],
                           T['shared_vs_independent']['align']) + '\n')
-    # dynamic statement for shared vs independent
-    sv = {r[0]: r for r in T['shared_vs_independent']['rows']}
-    bits = []
-    for d in ('2', '3', '4', '5', '6', '7'):
-        if d in sv:
-            r = sv[d]
-            if r[2] != '—':
-                bits.append(f'{d} 步 {r[1]} 末轮 {r[2]}、最佳 {r[3]}、节省参数 {r[4]}')
-            else:
-                bits.append(f'{d} 步 {r[1]}：{r[5]}，节省参数 {r[4]}')
-    higher, waiting = [], []
-    for d in range(2, 8):
-        s, u = f'R{d}', f'R{d}U'
-        if s in A and u in A:
-            better = s if A[s]['last']['mdice_pct'] > A[u]['last']['mdice_pct'] else u
-            higher.append(f"{d} 步 {better}（{'共享' if better == s else '独立'}）")
-        else:
-            missing = [a for a in (s, u) if a not in A]
-            waiting.append(f"{d} 步（{'、'.join(a + ' ' + _state(pending['arms'].get(a)) for a in missing)}）")
-    shared_done = [a for a in ('R2', 'R3', 'R4', 'R5', 'R6', 'R7') if a in A]
-    shared_vals = [A[a]['last']['mdice_pct'] for a in shared_done]
-    trend = ''
-    if len(shared_vals) >= 3:
-        monotone = all(x > y for x, y in zip(shared_vals, shared_vals[1:]))
-        trend = (f"共享组已完成 {len(shared_done)} 个深度（2–{arm_depth(shared_done[-1])} 步），末轮 mDice 为 "
-                 + '、'.join(f'{a} {v:.3f}' for a, v in zip(shared_done, shared_vals))
-                 + ('，随深度加深单调下降' if monotone else '')
-                 + f"；最浅与最深相差 {shared_vals[0] - shared_vals[-1]:.3f} pp。")
-    parts.append('同深度对照（差值 = 共享 − 独立，单位 pp）：' + '；'.join(bits) + '。'
-                 '末轮 mDice 较高的一方：' + '、'.join(higher) + '。' + trend
-                 + ('待完成：' + '、'.join(waiting) + '。' if waiting else '')
-                 + '各组分别训练，无法用这些差值推断固定权重下增加推理步数的效果。\n')
+    parts.append('同深度差值按共享减独立计算，单位为百分点。各深度分别训练。\n')
 
     # 2
     parts.append('## 2. 实验设置与计算成本\n')
