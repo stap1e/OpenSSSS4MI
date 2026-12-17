@@ -21,7 +21,7 @@ FixMatch 分割头为逐体素线性分类器：解码器最后一层输出 16 �
 | 训练之后 | 权重保持固定 | 权重可随位置和输入变化 |
 | 归因依据 | 对照输出及覆盖率 | 与 H1 配对比较，另查打乱输入后的路由变化 |
 
-[六页源图](figures/paper/paper-figures.drawio) · [路由诊断](../scripts/analyze_moe_routing.py) · [图解与公式](paper_atlas_zh.md)
+[七页源图](figures/paper/paper-figures.drawio) · [路由诊断](../scripts/analyze_moe_routing.py) · [图解与公式](paper_atlas_zh.md)
 
 图到实现：`f` 为 `unet_3D_wtcls` 解码器输出（`feature_chns[0]=16`）；K 个头为 `MoEHead.heads`（`full`）或 `weight_bank` 的通道块（`grouped`）；`C_out=cfg['nclass']`（FLARE10/Synapse 14，AMOS 16）；门控为 `gate`/`_gate_alpha`；融合为 `forward`。入口 `--head` 默认 `single`（基线，与 FixMatch 一致；`build_moe_model` 默认亦为 `single`），启动脚本始终显式传 `--head` 与 `--exp`（H0/H1..H5 不变）。与 [SCD 头研究](SCD_HEAD_STAGE1_EXPERIMENTS.md) 独立（SCD 改 logit 归一化/尺度，本研究保持线性 logit；入口/实验名/协议独立，结果不合并）。
 
