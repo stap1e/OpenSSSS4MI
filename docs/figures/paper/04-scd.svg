@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1500" height="650" viewBox="0 0 1500 650" role="img"><title>04  SCD • Direction, scale and acceptance</title>
+<rect width="100%" height="100%" fill="#FFFFFF"/>
+<rect x="12" y="12" width="480" height="578" rx="22" fill="#EDF4FE" stroke="#AFC8E9" stroke-width="1.6"/>
+<text x="46" y="59.92" text-anchor="middle" font-family="Times New Roman, serif" font-size="38" font-weight="700" font-style="normal" fill="#235FA9">A</text>
+<rect x="76" y="33" width="2" height="29" rx="0" fill="#AFC8E9" stroke="none" stroke-width="1.6"/>
+<text x="95" y="57.2" text-anchor="start" font-family="Times New Roman, serif" font-size="30" font-weight="700" font-style="normal" fill="#172A43">Feature geometry</text>
+<rect x="508" y="12" width="448" height="578" rx="22" fill="#F4F0FC" stroke="#CFC3E7" stroke-width="1.6"/>
+<text x="542" y="59.92" text-anchor="middle" font-family="Times New Roman, serif" font-size="38" font-weight="700" font-style="normal" fill="#694AA2">B</text>
+<rect x="572" y="33" width="2" height="29" rx="0" fill="#CFC3E7" stroke="none" stroke-width="1.6"/>
+<text x="591" y="57.2" text-anchor="start" font-family="Times New Roman, serif" font-size="30" font-weight="700" font-style="normal" fill="#172A43">Logit definitions</text>
+<rect x="972" y="12" width="516" height="578" rx="22" fill="#FFF3EA" stroke="#E9C8AA" stroke-width="1.6"/>
+<text x="1006" y="59.92" text-anchor="middle" font-family="Times New Roman, serif" font-size="38" font-weight="700" font-style="normal" fill="#A45020">C</text>
+<rect x="1036" y="33" width="2" height="29" rx="0" fill="#E9C8AA" stroke="none" stroke-width="1.6"/>
+<text x="1055" y="57.2" text-anchor="start" font-family="Times New Roman, serif" font-size="30" font-weight="700" font-style="normal" fill="#172A43">Early acceptance</text>
+<text x="252" y="118.16" text-anchor="middle" font-family="Times New Roman, serif" font-size="24" font-weight="700" font-style="normal" fill="#235FA9">Cosine head  ·  A2 and A3</text>
+<ellipse cx="210.0" cy="331.0" rx="135.0" ry="135.0" fill="#FFFFFF" stroke="#8CADD3" stroke-width="2"/>
+<polygon points="454,331 444.12,335.446 444.12,326.554" fill="#93A8BD"/>
+<polyline points="43,331 449.06,331" fill="none" stroke="#93A8BD" stroke-linejoin="round" stroke-width="1.8"/>
+<polygon points="210,153 214.446,162.88 205.554,162.88" fill="#93A8BD"/>
+<polyline points="210,478 210,157.94" fill="none" stroke="#93A8BD" stroke-linejoin="round" stroke-width="1.8"/>
+<polygon points="399,237 390.243,247.688 385.193,237.534" fill="#235FA9"/>
+<polyline points="210,331 393.359,239.806" fill="none" stroke="#235FA9" stroke-linejoin="round" stroke-width="3.5"/>
+<ellipse cx="331.0" cy="271.0" rx="6.0" ry="6.0" fill="#235FA9" stroke="none" stroke-width="2"/>
+<text x="414" y="231.86" text-anchor="middle" font-family="Times New Roman, serif" font-size="29" font-weight="700" font-style="italic" fill="#235FA9">f</text>
+<text x="348" y="304.18" text-anchor="middle" font-family="Times New Roman, serif" font-size="27" font-weight="700" font-style="normal" fill="#235FA9">f̂</text>
+<polygon points="260,206 260.585,219.805 250.056,215.593" fill="#694AA2"/>
+<polyline points="210,331 257.66,211.849" fill="none" stroke="#694AA2" stroke-linejoin="round" stroke-width="3.5"/>
+<text x="269" y="189.5" text-anchor="middle" font-family="Times New Roman, serif" font-size="25" font-weight="700" font-style="normal" fill="#694AA2">ŵ</text>
+<polyline points="256,308 254,305 252,302 250,299 247,296 245,294 242,291 239,289 236,287 232,285 229,284" fill="none" stroke="#A45020" stroke-linejoin="round" stroke-width="2.2"/>
+<text x="262" y="285.16" text-anchor="middle" font-family="Times New Roman, serif" font-size="24" font-weight="700" font-style="normal" fill="#A45020">θ</text>
+<ellipse cx="210.0" cy="331.0" rx="4.0" ry="4.0" fill="#172A43" stroke="none" stroke-width="2"/>
+<text x="251" y="515.2" text-anchor="middle" font-family="Times New Roman, serif" font-size="30" font-weight="700" font-style="normal" fill="#235FA9">z = s cos θ</text>
+<text x="251" y="559.14" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="400" font-style="normal" fill="#455C73">Scaling f alone leaves z unchanged.</text>
+<rect x="532" y="103" width="400" height="92" rx="13" fill="#FFFFFF" stroke="#D6C9EA" stroke-width="1.6"/>
+<ellipse cx="583.0" cy="149.0" rx="29.0" ry="29.0" fill="#EBE4FB" stroke="none" stroke-width="2"/>
+<text x="583" y="156.82" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="700" font-style="normal" fill="#694AA2">A0</text>
+<text x="757" y="135.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" font-style="normal" fill="#172A43">Linear</text>
+<text x="757" y="175.84" text-anchor="middle" font-family="Times New Roman, serif" font-size="26" font-weight="400" font-style="normal" fill="#694AA2">wᵀ f + b</text>
+<rect x="532" y="213" width="400" height="92" rx="13" fill="#FFFFFF" stroke="#D6C9EA" stroke-width="1.6"/>
+<ellipse cx="583.0" cy="259.0" rx="29.0" ry="29.0" fill="#EBE4FB" stroke="none" stroke-width="2"/>
+<text x="583" y="266.82" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="700" font-style="normal" fill="#694AA2">A1</text>
+<text x="757" y="245.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" font-style="normal" fill="#172A43">Unit weights</text>
+<text x="757" y="285.84" text-anchor="middle" font-family="Times New Roman, serif" font-size="26" font-weight="400" font-style="normal" fill="#694AA2">ŵᵀ f + b</text>
+<rect x="532" y="323" width="400" height="92" rx="13" fill="#FFFFFF" stroke="#D6C9EA" stroke-width="1.6"/>
+<ellipse cx="583.0" cy="369.0" rx="29.0" ry="29.0" fill="#EBE4FB" stroke="none" stroke-width="2"/>
+<text x="583" y="376.82" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="700" font-style="normal" fill="#694AA2">A2</text>
+<text x="757" y="355.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" font-style="normal" fill="#172A43">Fixed scale</text>
+<text x="757" y="395.84" text-anchor="middle" font-family="Times New Roman, serif" font-size="26" font-weight="400" font-style="normal" fill="#694AA2">8 × cos θ</text>
+<rect x="532" y="433" width="400" height="92" rx="13" fill="#FFFFFF" stroke="#D6C9EA" stroke-width="1.6"/>
+<ellipse cx="583.0" cy="479.0" rx="29.0" ry="29.0" fill="#EBE4FB" stroke="none" stroke-width="2"/>
+<text x="583" y="486.82" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="700" font-style="normal" fill="#694AA2">A3</text>
+<text x="757" y="465.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" font-style="normal" fill="#172A43">Learned scale</text>
+<text x="757" y="505.84" text-anchor="middle" font-family="Times New Roman, serif" font-size="26" font-weight="400" font-style="normal" fill="#694AA2">s × cos θ</text>
+<text x="732" y="565.14" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="400" font-style="normal" fill="#455C73">A3 starts at s = 8 and keeps s &gt; 0.</text>
+<text x="1230" y="115.5" text-anchor="middle" font-family="Times New Roman, serif" font-size="25" font-weight="700" font-style="normal" fill="#A45020">A3 scale probe  ·  FLARE10</text>
+<rect x="1034" y="144" width="23" height="16" rx="3" fill="#7B8DA4" stroke="none" stroke-width="1.6"/>
+<text x="1067" y="158.8" text-anchor="start" font-family="Arial, sans-serif" font-size="20" font-weight="400" font-style="normal" fill="#172A43">At initialization</text>
+<rect x="1267" y="144" width="23" height="16" rx="3" fill="#B95E26" stroke="none" stroke-width="1.6"/>
+<text x="1300" y="158.8" text-anchor="start" font-family="Arial, sans-serif" font-size="20" font-weight="400" font-style="normal" fill="#172A43">First 25 steps</text>
+<text x="1056" y="473.46" text-anchor="end" font-family="Arial, sans-serif" font-size="19" font-weight="400" font-style="normal" fill="#455C73">0%</text>
+<polyline points="1071,467 1464,467" fill="none" stroke="#D9C9B9" stroke-linejoin="round" stroke-width="1.4"/>
+<text x="1056" y="410.46" text-anchor="end" font-family="Arial, sans-serif" font-size="19" font-weight="400" font-style="normal" fill="#455C73">25%</text>
+<polyline points="1071,404 1464,404" fill="none" stroke="#D9C9B9" stroke-linejoin="round" stroke-width="1.4"/>
+<text x="1056" y="347.46" text-anchor="end" font-family="Arial, sans-serif" font-size="19" font-weight="400" font-style="normal" fill="#455C73">50%</text>
+<polyline points="1071,341 1464,341" fill="none" stroke="#D9C9B9" stroke-linejoin="round" stroke-width="1.4"/>
+<text x="1056" y="284.46" text-anchor="end" font-family="Arial, sans-serif" font-size="19" font-weight="400" font-style="normal" fill="#455C73">75%</text>
+<polyline points="1071,278 1464,278" fill="none" stroke="#D9C9B9" stroke-linejoin="round" stroke-width="1.4"/>
+<text x="1056" y="221.46" text-anchor="end" font-family="Arial, sans-serif" font-size="19" font-weight="400" font-style="normal" fill="#455C73">100%</text>
+<polyline points="1071,215 1464,215" fill="none" stroke="#D9C9B9" stroke-linejoin="round" stroke-width="1.4"/>
+<rect x="1086" y="465" width="30" height="2" rx="1.0" fill="#7B8DA4" stroke="none" stroke-width="1.6"/>
+<text x="1101" y="453.8" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" font-style="normal" fill="#172A43">0</text>
+<rect x="1122" y="465" width="30" height="2" rx="1.0" fill="#B95E26" stroke="none" stroke-width="1.6"/>
+<text x="1137" y="453.8" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" font-style="normal" fill="#172A43">0</text>
+<text x="1119" y="501.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" font-style="normal" fill="#172A43">4</text>
+<rect x="1184" y="465" width="30" height="2" rx="1.0" fill="#7B8DA4" stroke="none" stroke-width="1.6"/>
+<text x="1199" y="453.8" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" font-style="normal" fill="#172A43">0</text>
+<rect x="1220" y="300.68" width="30" height="166.32" rx="2" fill="#B95E26" stroke="none" stroke-width="1.6"/>
+<text x="1235" y="289.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" font-style="normal" fill="#172A43">66</text>
+<text x="1217" y="501.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" font-style="normal" fill="#172A43">8</text>
+<rect x="1282" y="451.88" width="30" height="15.120000000000001" rx="2" fill="#7B8DA4" stroke="none" stroke-width="1.6"/>
+<text x="1297" y="440.68" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" font-style="normal" fill="#172A43">6</text>
+<rect x="1318" y="278.0" width="30" height="189.0" rx="2" fill="#B95E26" stroke="none" stroke-width="1.6"/>
+<text x="1333" y="266.8" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" font-style="normal" fill="#172A43">75</text>
+<text x="1315" y="501.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" font-style="normal" fill="#172A43">16</text>
+<rect x="1380" y="383.84000000000003" width="30" height="83.16" rx="2" fill="#7B8DA4" stroke="none" stroke-width="1.6"/>
+<text x="1395" y="372.64" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" font-style="normal" fill="#172A43">33</text>
+<rect x="1416" y="270.44" width="30" height="196.56" rx="2" fill="#B95E26" stroke="none" stroke-width="1.6"/>
+<text x="1431" y="259.24" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" font-style="normal" fill="#172A43">78</text>
+<text x="1413" y="501.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" font-style="normal" fill="#172A43">30</text>
+<text x="1268" y="540.48" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" font-style="normal" fill="#A45020">Initial scale s</text>
+<text x="1230" y="574.8" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="400" font-style="normal" fill="#455C73">Seed 2026   ·   τ = 0.95</text>
+<text x="750" y="628.82" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="400" font-style="normal" fill="#172A43">With s initialized at 8, 66% of voxels were accepted over the first 25 steps. The foreground share was 0%.</text>
+</svg>

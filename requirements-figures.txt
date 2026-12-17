@@ -1,0 +1,6 @@
+# CPU-only regeneration of the paper figures. Viewing the exports needs no Python.
+# Inkscape is a separate optional application for conversion to PDF or PNG.
+numpy>=1.24,<3
+scipy>=1.10,<2
+Pillow>=9.5
+matplotlib>=3.6,<4

@@ -1,12 +1,17 @@
-# Base runtime. Install a matching PyTorch + torchvision pair first (see README).
-# Lower bounds are compatibility recommendations, not a tested lockfile.
+# Core training and evaluation. Python 3.10+ is recommended.
+# Install matching torch and torchvision wheels for your CUDA/CPU platform first.
+# These bounds describe a target range. Save a freeze for every experiment.
 torch>=2.3,<3
 torchvision>=0.18,<1
+
+# Volumetric data, augmentations and surface distances
 numpy>=1.24,<3
 scipy>=1.10,<2
 h5py>=3.8,<4
+Pillow>=9.5
+
+# Models, configuration and training logs
+einops>=0.6,<1
 PyYAML>=6,<7
 tqdm>=4.64,<5
-Pillow>=9.5
-einops>=0.6,<1
 tensorboard>=2.12,<3

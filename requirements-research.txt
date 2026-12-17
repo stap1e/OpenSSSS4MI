@@ -1,7 +1,11 @@
-# Install after selecting the platform-specific torch/torchvision build.
+# Full research environment including training, analysis, paper figures and tests.
 -r requirements.txt
-pytest>=7,<10
-matplotlib>=3.6,<4
+-r requirements-figures.txt
+
 pandas>=1.5,<4
 openpyxl>=3.1,<4
-# Optional: opencv-python-headless for accelerated blur_3d; install separately.
+pytest>=7,<10
+
+# Optional blur backend in utils/transform_3d.py. Enabling it changes the
+# execution path, so keep the choice fixed across experiments.
+# opencv-python-headless>=4.7,<5
