@@ -156,6 +156,43 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_scd_hea
 4. `scd` 与 `scd_fixed` 的差别是尺度能否自适应。先跑 `scd` 并读取末期的 `s`，再把它作为 `scd_fixed` 的 `--scale`。
 5. 更换头、尺度、阈值、协议或 λ 都使用新的 `--exp`。脚本按臂、尺度、阈值和种子生成实验名，已完成的运行会跳过，中断的运行从 `latest.pth` 续训。汇总表给出最优 Dice、末期尺度、入选率、特征范数和类权重范数，多种子时另附均值与标准差。
 
+## CIGG
+
+SCD-Head 改的是分类头的前向。CIGG（分类头诱导的梯度几何）保留前向，只改无监督损失传向特征网络的梯度。模型仍是 `unet_3D_wtcls`，分类头是带偏置的 `1×1×1 Conv3d`。设 `e = ∂L_U/∂z_u`，`Ŵ` 是行单位化的类权重，`A = (Ŵ Ŵᵀ + εI)^(-1/2)`。问题、诊断量与判读规则见 [CIGG 实验](CIGG_EXPERIMENTS.md)。
+
+[训练入口](../semi/FixMatchCIGG.py) 把[共享训练循环](../utils/semi_runner.py) 的 EMA 步原样包起来，只在学生的分类头上挂钩子（[utils/cigg.py](../utils/cigg.py)）；数据顺序、增强、AMP、AdamW、多项式学习率、EMA 和验证都不变。入口只支持 `--protocol fast` 与 `--paradigm ema_teacher`：`reference` 协议按定义是未改动的步。
+
+| ID | `--u_grad_mode` | 无监督损失传向解码器特征的梯度 |
+|---|---|---|
+| B0 | `original` | `Wᵀ e`。对照，与 FixMatch 的 fast 步逐位相同 |
+| B1 | `norm` | `Wᵀ e / ‖Wᵀ e‖`。整步归一化，方向不变 |
+| B2 | `precond` | `Ŵᵀ A e` |
+| B3 | `precond_match` | `Ŵᵀ A e` 逐体素保持 B0 的范数 |
+
+`--u_grad_mode` 也接受 ID（`B0` 到 `B3`，不分大小写）。
+
+```bash
+# 只打印命令；默认 B0 到 B3、FLARE10、种子 2026、阈值取数据集 YAML 的 0.95、自动选择空闲 GPU
+bash scripts/run_cigg_ablation.sh --python /path/to/env/bin/python --dry-run
+# 第一步只跑 B0，读它的梯度几何诊断
+bash scripts/run_cigg_ablation.sh --python /path/to/env/bin/python --arms B0
+# 四个臂、三个种子，在 GPU 5 和 6 上排队
+bash scripts/run_cigg_ablation.sh --gpus 5,6 --seeds 2026,1024,2027
+# 接受率匹配：在 0.95 之外再扫四个阈值，随后离线匹配。与 SCD 用同一脚本，加 --family cigg
+bash scripts/run_cigg_ablation.sh --python /path/to/env/bin/python --arms B0,B3 --thresholds 0.8,0.9,0.98,0.99
+python scripts/scd_acceptance_match.py --family cigg --ckpt-root ./checkpoints/CIGG --seeds 2026 --arms B3 --thresholds yaml,0.8,0.9,0.98,0.99
+# 单次运行
+python semi/FixMatchCIGG.py --cli_dataset FLARE10 --device cuda:1 --u_grad_mode B3 --exp cigg_check
+# CPU 回归
+CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_cigg.py
+```
+
+1. 先证明问题存在。四臂都记录“假如预条件”的量：`epoch/u_grad_cos_white` 是 FixMatch 的无监督特征梯度与预条件后梯度的夹角余弦，`epoch/feat_grad_u_over_l` 是无监督梯度与监督梯度在解码器特征处的范数比。前者一直接近 1，或后者很小时，原始梯度几何没有本方法能修的问题，不必训练 B2、B3。
+2. `epoch/u_grad_cos_wnorm`（只去权重范数）与 `epoch/u_grad_cos_white`（完整预条件）分开记录。B2 同时做了这两件事，二者的差说明起作用的是哪一项；只去范数的臂没有实现。
+3. `--cigg_eps` 是岭项 ε，默认 0.1。`Ŵ Ŵᵀ` 的平均特征值为 1，0.1 把任一类方向的放大限制在约 3.2 倍。B2、B3 的实验名带 `_e<ε>`，改变 ε 自动得到新的运行目录。
+4. 这个度量变换是候选算法，不是自然梯度：`A` 不含 Fisher 信息，也不对它求导。器官语义本来不对称，白化可能放大噪声方向。B3 的逐体素范数匹配和 B1 的整体归一化是为了区分“方向改善”与“有效学习率变化”。
+5. 完整尺寸冒烟（FLARE10，`64×128×128`，batch 4 + 4，bf16，GPU 共用）：四臂每步都比 FixMatch 多约 35–55 ms，整步的峰值已分配显存从 9.48 GiB 升到 9.92 GiB；默认分配器下预留显存可达 14 GiB，与别的任务共用 24 GB 的卡时要留出余量。统计量在 `torch.no_grad()` 下累计，不保留计算图。逐 epoch 的量写入运行目录的 `epoch_metrics.csv` 和 TensorBoard 的 `epoch/*`，`summary.json` 保存末期值。
+
 ## MoE-Head
 
 省略 `--head` 时，MoE 入口使用 `single`（H0），保留原始模型和单卷积头。显式指定 `avg`、`concat`、`split` 或 `adaptive` 才构建 `unet_3D_wtcls_moe`。两个消融脚本会按实验臂明确传入 `--head`。
