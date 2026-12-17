@@ -62,3 +62,16 @@ def test_editable_diagrams():
         ids = {c.get("id") for c in page.iter("mxCell")}
         for c in page.findall(".//mxCell[@edge]"):
             assert c.get("source") in ids and c.get("target") in ids
+
+
+def test_editable_head_diagrams():
+    """The classification-head book of scripts/render_research_diagrams.py, same checks."""
+    base = Path("docs/figures")
+    pages = ET.parse(base / "classification_heads.drawio").findall("diagram")
+    assert [page.get("id") for page in pages] == ["scd-head", "moe-head", "cigg"]
+    for page in pages:
+        svg = base / (page.get("id") + ".svg")
+        assert ET.parse(svg).getroot().tag.endswith("svg")
+        ids = {c.get("id") for c in page.iter("mxCell")}
+        for c in page.findall(".//mxCell[@edge]"):
+            assert c.get("source") in ids and c.get("target") in ids

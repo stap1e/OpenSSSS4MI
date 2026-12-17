@@ -1,0 +1,80 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 580" width="1280" height="580" role="img" aria-label="MoE-Head — Four linear heads and input-dependent fusion on the FixMatch classifier">
+  <title>MoE-Head — Four linear heads and input-dependent fusion on the FixMatch classifier</title>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#75869B" />
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1278" height="578" rx="18" fill="#FFFFFF" stroke="#D6E1EB" stroke-width="1.4" />
+  <rect x="16" y="16" width="1248" height="95" rx="14" fill="#142B47" stroke="none" stroke-width="1.4" />
+  <text x="40" y="42" fill="#9FC9F6" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" text-anchor="start">OPENSSSS4MI  /  CLASSIFICATION HEADS  /  01</text>
+  <text x="40" y="76" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="700" text-anchor="start">MoE-Head</text>
+  <text x="40" y="98" fill="#D0E0F0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">Four linear heads and input-dependent fusion on the FixMatch classifier</text>
+  <rect x="16" y="126" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="151" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">HEAD FORWARD</text>
+  <rect x="16" y="249" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="274" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">FUSION ARMS</text>
+  <rect x="16" y="372" width="1248" height="113" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="34" y="397" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" text-anchor="start">GATING AND CHECKS</text>
+  <path d="M318 195.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 195.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 195.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M318 318.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 318.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 318.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M318 441.0 H339" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M627 441.0 H648" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <path d="M936 441.0 H957" fill="none" stroke="#75869B" stroke-width="2" marker-end="url(#arrow)" />
+  <rect x="34" y="162" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="43" y="172" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="57" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Decoder features f</text>
+  <text x="57" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">16 channels per voxel</text>
+  <rect x="343" y="162" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="352" y="172" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="366" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">K = 4 linear heads</text>
+  <text x="366" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">z_k = W_k f + b_k</text>
+  <rect x="652" y="162" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="661" y="172" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="675" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Fusion</text>
+  <text x="675" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Mean · concat · split · gated</text>
+  <rect x="961" y="162" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="970" y="172" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="984" y="188" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Fused logits z</text>
+  <text x="984" y="209" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Softmax → class probabilities</text>
+  <rect x="34" y="285" width="282" height="66" rx="10" fill="#E8F2FF" stroke="#2563EB" stroke-width="1.4" />
+  <rect x="43" y="295" width="4" height="46" rx="2" fill="#2563EB" stroke="none" stroke-width="1.4" />
+  <text x="57" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">H0 · single</text>
+  <text x="57" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">One conv: FixMatch head</text>
+  <rect x="343" y="285" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="352" y="295" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="366" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">H1 · avg</text>
+  <text x="366" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">(1/√K) Σ z_k</text>
+  <rect x="652" y="285" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="661" y="295" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="675" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">H2 · concat</text>
+  <text x="675" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Linear combiner on [z_1 … z_K]</text>
+  <rect x="961" y="285" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="970" y="295" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="984" y="311" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">H3 · split</text>
+  <text x="984" y="332" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">4 channel groups, summed</text>
+  <rect x="34" y="408" width="282" height="66" rx="10" fill="#E7F7F3" stroke="#087F70" stroke-width="1.4" />
+  <rect x="43" y="418" width="4" height="46" rx="2" fill="#087F70" stroke="none" stroke-width="1.4" />
+  <text x="57" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">H4 · adaptive</text>
+  <text x="57" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">α = softmax((Uf + c)/τ), per voxel</text>
+  <rect x="343" y="408" width="282" height="66" rx="10" fill="#F3EDFF" stroke="#7453B8" stroke-width="1.4" />
+  <rect x="352" y="418" width="4" height="46" rx="2" fill="#7453B8" stroke="none" stroke-width="1.4" />
+  <text x="366" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">H5 · aux losses</text>
+  <text x="366" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Weight diversity · load balance</text>
+  <rect x="652" y="408" width="282" height="66" rx="10" fill="#F3EDFF" stroke="#7453B8" stroke-width="1.4" />
+  <rect x="661" y="418" width="4" height="46" rx="2" fill="#7453B8" stroke="none" stroke-width="1.4" />
+  <text x="675" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Routing probe</text>
+  <text x="675" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">Shuffle voxels: does α move?</text>
+  <rect x="961" y="408" width="282" height="66" rx="10" fill="#F3EDFF" stroke="#7453B8" stroke-width="1.4" />
+  <rect x="970" y="418" width="4" height="46" rx="2" fill="#7453B8" stroke="none" stroke-width="1.4" />
+  <text x="984" y="434" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="start">Read before Dice</text>
+  <text x="984" y="455" fill="#526780" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="start">α entropy · expert agreement</text>
+  <rect x="16" y="500" width="1248" height="64" rx="12" fill="#EAF1F7" stroke="none" stroke-width="1.4" />
+  <text x="36" y="522" fill="#3A6485" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" text-anchor="start">READING NOTE</text>
+  <text x="36" y="546" fill="#172B45" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">H4 and H1 share experts and start as the same function (α ≡ 1/K): H4 − H1 isolates input-dependent gating. Head roles are emergent, not assigned.</text>
+</svg>

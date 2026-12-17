@@ -14,26 +14,32 @@
         <mxCell id="title" value="Research atlas" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=31;fontColor=#FFFFFF;fontStyle=1;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="40" y="49" width="950" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="subtitle" value="One shared foundation · seven independent research directions" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=15;fontColor=#D0E0F0;fontStyle=0;whiteSpace=wrap;" vertex="1" parent="1">
+        <mxCell id="subtitle" value="One shared foundation · ten independent research directions" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=15;fontColor=#D0E0F0;fontStyle=0;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="40" y="83" width="1150" height="20" as="geometry" />
         </mxCell>
         <mxCell id="lane0" value="" style="rounded=1;fillColor=#F8FAFC;strokeColor=#E2E8F0;arcSize=12;" vertex="1" parent="1">
-          <mxGeometry x="16" y="126" width="1248" height="113" as="geometry" />
+          <mxGeometry x="16" y="126" width="1248" height="85" as="geometry" />
         </mxCell>
         <mxCell id="label0" value="FOUNDATION" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=13;fontColor=#526780;fontStyle=1;whiteSpace=wrap;" vertex="1" parent="1">
-          <mxGeometry x="34" y="133" width="900" height="24" as="geometry" />
+          <mxGeometry x="34" y="128" width="900" height="24" as="geometry" />
         </mxCell>
         <mxCell id="lane1" value="" style="rounded=1;fillColor=#F8FAFC;strokeColor=#E2E8F0;arcSize=12;" vertex="1" parent="1">
-          <mxGeometry x="16" y="249" width="1248" height="113" as="geometry" />
+          <mxGeometry x="16" y="219" width="1248" height="85" as="geometry" />
         </mxCell>
         <mxCell id="label1" value="MECHANISM" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=13;fontColor=#526780;fontStyle=1;whiteSpace=wrap;" vertex="1" parent="1">
-          <mxGeometry x="34" y="256" width="900" height="24" as="geometry" />
+          <mxGeometry x="34" y="221" width="900" height="24" as="geometry" />
         </mxCell>
         <mxCell id="lane2" value="" style="rounded=1;fillColor=#F8FAFC;strokeColor=#E2E8F0;arcSize=12;" vertex="1" parent="1">
-          <mxGeometry x="16" y="372" width="1248" height="113" as="geometry" />
+          <mxGeometry x="16" y="312" width="1248" height="85" as="geometry" />
         </mxCell>
         <mxCell id="label2" value="METHODS" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=13;fontColor=#526780;fontStyle=1;whiteSpace=wrap;" vertex="1" parent="1">
-          <mxGeometry x="34" y="379" width="900" height="24" as="geometry" />
+          <mxGeometry x="34" y="314" width="900" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="lane3" value="" style="rounded=1;fillColor=#F8FAFC;strokeColor=#E2E8F0;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="16" y="405" width="1248" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="label3" value="CLASSIFIER" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=13;fontColor=#526780;fontStyle=1;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="34" y="407" width="900" height="24" as="geometry" />
         </mxCell>
         <mxCell id="e0" edge="1" parent="1" source="n00" target="n01" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#75869B;strokeWidth=2;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
@@ -45,40 +51,52 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="n00" value="&lt;b&gt;3D CT + HDF5&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;AMOS / FLARE22 / Synapse&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#F1F5F9;strokeColor=#64748B;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="34" y="162" width="282" height="66" as="geometry" />
+          <mxGeometry x="34" y="155" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n01" value="&lt;b&gt;Shared 3D U-Net&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Encoder · decoder · classifier&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E8F2FF;strokeColor=#2563EB;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="343" y="162" width="282" height="66" as="geometry" />
+          <mxGeometry x="343" y="155" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n02" value="&lt;b&gt;FixMatch / CPS / NoTS&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Reference and fast protocols&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#FFF3E5;strokeColor=#B85A10;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="652" y="162" width="282" height="66" as="geometry" />
+          <mxGeometry x="652" y="155" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n03" value="&lt;b&gt;Common evaluation&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Dice · HD95 · checkpoints&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#F3EDFF;strokeColor=#7453B8;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="961" y="162" width="282" height="66" as="geometry" />
+          <mxGeometry x="961" y="155" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n10" value="&lt;b&gt;GradPath&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Where should U gradients flow?&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F7F3;strokeColor=#087F70;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="34" y="285" width="282" height="66" as="geometry" />
+          <mxGeometry x="34" y="248" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n11" value="&lt;b&gt;U-Gain&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;What makes U supervision useful?&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F7F3;strokeColor=#087F70;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="343" y="285" width="282" height="66" as="geometry" />
+          <mxGeometry x="343" y="248" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n12" value="&lt;b&gt;SGDyna&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Which update statistics matter?&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F7F3;strokeColor=#087F70;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="652" y="285" width="282" height="66" as="geometry" />
+          <mxGeometry x="652" y="248" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n13" value="&lt;b&gt;Foreground Erosion&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;When does foreground drift?&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F7F3;strokeColor=#087F70;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="961" y="285" width="282" height="66" as="geometry" />
+          <mxGeometry x="961" y="248" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n20" value="&lt;b&gt;ThreshGuide&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Organ-wise threshold calibration&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F7F3;strokeColor=#087F70;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="34" y="408" width="282" height="66" as="geometry" />
+          <mxGeometry x="34" y="341" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n21" value="&lt;b&gt;Voxel Detox&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Voxel-wise gradient weighting&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F7F3;strokeColor=#087F70;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="343" y="408" width="282" height="66" as="geometry" />
+          <mxGeometry x="343" y="341" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n22" value="&lt;b&gt;LoopUNet&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Shared vs independent depth&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E8F2FF;strokeColor=#2563EB;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="652" y="408" width="282" height="66" as="geometry" />
+          <mxGeometry x="652" y="341" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="n23" value="&lt;b&gt;Evidence &amp;amp; reporting&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Paired comparisons · diagnostics&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#F3EDFF;strokeColor=#7453B8;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
-          <mxGeometry x="961" y="408" width="282" height="66" as="geometry" />
+          <mxGeometry x="961" y="341" width="282" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="n30" value="&lt;b&gt;SCD-Head&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Confidence decoupled from norms&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F7F3;strokeColor=#087F70;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
+          <mxGeometry x="34" y="434" width="282" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="n31" value="&lt;b&gt;MoE-Head&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Input-dependent head fusion&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F7F3;strokeColor=#087F70;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
+          <mxGeometry x="343" y="434" width="282" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="n32" value="&lt;b&gt;CIGG&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Geometry of the U gradient&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F7F3;strokeColor=#087F70;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
+          <mxGeometry x="652" y="434" width="282" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="n33" value="&lt;b&gt;Acceptance-rate check&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#526780&quot; style=&quot;font-size:13px&quot;&gt;Dose control for every head&lt;/font&gt;" style="rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#F3EDFF;strokeColor=#7453B8;strokeWidth=1.4;fontColor=#172B45;fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;" vertex="1" parent="1">
+          <mxGeometry x="961" y="434" width="282" height="50" as="geometry" />
         </mxCell>
         <mxCell id="footer" value="" style="rounded=1;fillColor=#EAF1F7;strokeColor=none;" vertex="1" parent="1">
           <mxGeometry x="16" y="500" width="1248" height="64" as="geometry" />

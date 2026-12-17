@@ -2,6 +2,10 @@
 """Render matching editable diagrams.net pages and self-contained README SVGs.
 Run from any directory: python scripts/render_research_diagrams.py
 No third-party dependencies. All coordinates and edges are explicit.
+
+Two books come out of this one file: research.drawio (the atlas pages, PAGES) and
+classification_heads.drawio (the classification-head studies, HEAD_PAGES). Both use the
+same renderer, so every SVG shares one layout and palette.
 """
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -18,10 +22,11 @@ PALETTE = {
 # Rows: (lane label, [(role, title, subtitle), ...]). Edges are explicit (row,col).
 # Cross-lane connections are only shown for actual dependencies, not comparisons.
 PAGES = [
-('overview','Research atlas','One shared foundation · seven independent research directions',[
+('overview','Research atlas','One shared foundation · ten independent research directions',[
  ('FOUNDATION',[('data','3D CT + HDF5','AMOS / FLARE22 / Synapse'),('student','Shared 3D U-Net','Encoder · decoder · classifier'),('teacher','FixMatch / CPS / NoTS','Reference and fast protocols'),('metric','Common evaluation','Dice · HD95 · checkpoints')]),
  ('MECHANISM',[('mechanism','GradPath','Where should U gradients flow?'),('mechanism','U-Gain','What makes U supervision useful?'),('mechanism','SGDyna','Which update statistics matter?'),('mechanism','Foreground Erosion','When does foreground drift?')]),
- ('METHODS',[('mechanism','ThreshGuide','Organ-wise threshold calibration'),('mechanism','Voxel Detox','Voxel-wise gradient weighting'),('student','LoopUNet','Shared vs independent depth'),('metric','Evidence & reporting','Paired comparisons · diagnostics')])],
+ ('METHODS',[('mechanism','ThreshGuide','Organ-wise threshold calibration'),('mechanism','Voxel Detox','Voxel-wise gradient weighting'),('student','LoopUNet','Shared vs independent depth'),('metric','Evidence & reporting','Paired comparisons · diagnostics')]),
+ ('CLASSIFIER',[('mechanism','SCD-Head','Confidence decoupled from norms'),('mechanism','MoE-Head','Input-dependent head fusion'),('mechanism','CIGG','Geometry of the U gradient'),('metric','Acceptance-rate check','Dose control for every head')])],
  [((0,0),(0,1)),((0,1),(0,2)),((0,2),(0,3))],
  'Research tracks are independent; the atlas is a navigation map, not a sequential algorithm.'),
 ('fixmatch','FixMatch','Shared EMA-teacher training protocol',[
@@ -77,10 +82,35 @@ PAGES = [
  ('EXECUTE',[('data','Choose baseline / arm','Explicit protocol and seed'),('mechanism','Plan launcher','Review GPU / NUMA / paths'),('student','Train independently','Unique experiment name'),('teacher','Save checkpoint + EMA','Log / summary / code snapshot')]),
  ('EVIDENCE',[('data','Fixed validation cases','Sliding-window inference'),('metric','Dice and HD95','Record endpoint and best'),('mechanism','Paired analysis','Match budget and splits'),('metric','Archive provenance','Commit · config · seed · logs')])],
  [((r,c),(r,c+1)) for r in range(3) for c in range(3)],
- 'Examples are smoke configurations, not published recipes. Preserve private configs and use unique run names.')]
+ 'Examples are smoke configurations, not published recipes. Preserve private configs and use unique run names.'),
+]
+# Classification-head studies (README section of the same name): the classifier of the
+# shared U-Net is the only thing that changes. Docs: SCD_HEAD_STAGE1_EXPERIMENTS.md,
+# MOE_HEAD_EXPERIMENT_DESIGN.md and CIGG_EXPERIMENTS.md.
+HEAD_PAGES = [
+ ('scd-head','SCD-Head','Confidence decoupled from feature and class-weight norms',[
+  ('SHARED PIPELINE',[('student','Decoder features f','16 channels per voxel'),('mechanism','Classification head','A0–A3: four functional forms'),('teacher','EMA teacher, same head','Weak-view confidence ≥ τ'),('metric','FixMatch losses','Labeled CE + Dice · masked U CE')]),
+  ('WHAT ENTERS THE LOGIT',[('student','A0 · linear','w^Tf + b: both norms enter'),('mechanism','A1 · weight-normalised','Class-weight norm removed'),('mechanism','A2 · cosine, fixed s','Feature norm and bias removed'),('metric','A3 · cosine, learned s','Scale adapts, stays positive')]),
+  ('DOSE CHECK',[('data','Fixed τ = 0.95','Stage 1: paired arms'),('metric','Acceptance rate','select_rate per epoch'),('mechanism','Threshold sweep','Match the reference rate'),('metric','Dice at equal dose','Separate count from direction')])],
+  [((r,c),(r,c+1)) for r in range(3) for c in range(3)],
+  'z = s · cos(w_c, f) is bounded by s: norms can no longer inflate confidence. Read scale s and acceptance rate before Dice.'),
+ ('moe-head','MoE-Head','Four linear heads and input-dependent fusion on the FixMatch classifier',[
+  ('HEAD FORWARD',[('student','Decoder features f','16 channels per voxel'),('mechanism','K = 4 linear heads','z_k = W_k f + b_k'),('mechanism','Fusion','Mean · concat · split · gated'),('student','Fused logits z','Softmax → class probabilities')]),
+  ('FUSION ARMS',[('student','H0 · single','One conv: FixMatch head'),('mechanism','H1 · avg','(1/√K) Σ z_k'),('mechanism','H2 · concat','Linear combiner on [z_1 … z_K]'),('mechanism','H3 · split','4 channel groups, summed')]),
+  ('GATING AND CHECKS',[('mechanism','H4 · adaptive','α = softmax((Uf + c)/τ), per voxel'),('metric','H5 · aux losses','Weight diversity · load balance'),('metric','Routing probe','Shuffle voxels: does α move?'),('metric','Read before Dice','α entropy · expert agreement')])],
+  [((r,c),(r,c+1)) for r in range(3) for c in range(3)],
+  'H4 and H1 share experts and start as the same function (α ≡ 1/K): H4 − H1 isolates input-dependent gating. Head roles are emergent, not assigned.'),
+ ('cigg','CIGG','Gradient geometry that the classifier induces on the unlabeled loss',[
+  ('WHERE g_U COMES FROM',[('teacher','Pseudo-labels + gate','Confidence ≥ τ on weak view'),('student','Strong-view student','Error e at the logits'),('mechanism','Head maps e to features','g_f = W^T e'),('student','Encoder + decoder','Receive g_L + g_U')]),
+  ('TREATMENT OF g_U',[('student','B0 · original','W^T e'),('metric','B1 · norm','W^T e / ‖W^T e‖, unit norm'),('mechanism','B2 · precond','Ŵ^T A e, A = (ŴŴ^T + εI)^(−1/2)'),('mechanism','B3 · precond_match','B2 at the B0 norm, per voxel')]),
+  ('UNCHANGED, AND WHAT TO READ',[('student','Forward predictions','Logits are bit-identical'),('student','Head and g_L gradients','Only g_U into features changes'),('metric','Read B0 first','cos(W^Te, Ŵ^TAe) · ‖g_U‖ / ‖g_L‖'),('metric','Then compare B1–B3','Direction vs effective step size')])],
+  [((r,c),(r,c+1)) for r in range(2) for c in range(3)],
+  'A is a candidate preconditioner, not a natural gradient. If it barely turns g_U along the baseline, there is no geometry to fix.')]
+# (file stem, kicker above the title, pages)
+BOOKS = [('research','RESEARCH ATLAS',PAGES), ('classification_heads','CLASSIFICATION HEADS',HEAD_PAGES)]
 
 
-def render(book, index, page):
+def render(book, index, page, kicker='RESEARCH ATLAS'):
     slug,title,subtitle,rows,edges,note=page
     diagram=ET.SubElement(book,'diagram',id=slug,name=f'{index:02d} · {title}')
     model=ET.SubElement(diagram,'mxGraphModel',dx='1280',dy='580',grid='1',gridSize='10',guides='1',tooltips='1',connect='1',arrows='1',fold='1',page='1',pageScale='1',pageWidth=str(W),pageHeight=str(H),background='#FFFFFF')
@@ -98,19 +128,23 @@ def render(book, index, page):
         cell(key,x,y,w,h,escape(value),f'text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize={size};fontColor={color};fontStyle={1 if bold else 0};whiteSpace=wrap;')
     rect(1,1,W-2,H-2,'#FFFFFF','#D6E1EB',18)
     rect(16,16,W-32,95,'#142B47',rx=14)
-    txt(40,42,f'OPENSSSS4MI  /  RESEARCH ATLAS  /  {index:02d}',12,'#9FC9F6',700)
+    txt(40,42,f'OPENSSSS4MI  /  {kicker}  /  {index:02d}',12,'#9FC9F6',700)
     txt(40,76,title,31,'#FFFFFF',700); txt(40,98,subtitle,15,'#D0E0F0')
     cell('header',16,16,W-32,95,'','rounded=1;arcSize=15;fillColor=#142B47;strokeColor=none;')
-    plain('kicker',40,26,950,24,f'OPENSSSS4MI  /  RESEARCH ATLAS  /  {index:02d}','#9FC9F6',12,True)
+    plain('kicker',40,26,950,24,f'OPENSSSS4MI  /  {kicker}  /  {index:02d}','#9FC9F6',12,True)
     plain('title',40,49,950,34,title,'#FFFFFF',31,True); plain('subtitle',40,83,1150,20,subtitle,'#D0E0F0',15)
+    # Three lanes fill the page; a page with four lanes (the overview) uses a denser pitch.
+    # pitch, lane height, lane-label baseline, card offset and height, accent-bar inset, title and subtitle baselines
+    pitch,lane_h,label_dy,card_dy,card_h,bar,title_dy,sub_dy = (
+        (123,113,25,36,66,10,26,47) if len(rows)<=3 else (93,85,20,29,50,8,21,40))
     coords={}; nodes=[]
     for r,(lane,items) in enumerate(rows):
-        y=126+r*123
-        rect(16,y,W-32,113,'#F8FAFC','#E2E8F0',12)
-        cell(f'lane{r}',16,y,W-32,113,'','rounded=1;fillColor=#F8FAFC;strokeColor=#E2E8F0;arcSize=12;')
-        txt(34,y+25,lane,13,MUTED,700); plain(f'label{r}',34,y+7,900,24,lane,MUTED,13,True)
+        y=126+r*pitch
+        rect(16,y,W-32,lane_h,'#F8FAFC','#E2E8F0',12)
+        cell(f'lane{r}',16,y,W-32,lane_h,'','rounded=1;fillColor=#F8FAFC;strokeColor=#E2E8F0;arcSize=12;')
+        txt(34,y+label_dy,lane,13,MUTED,700); plain(f'label{r}',34,y+label_dy-18,900,24,lane,MUTED,13,True)
         for c,(role,a,b) in enumerate(items):
-            x=34+c*309; yy=y+36; w=282; h=66
+            x=34+c*309; yy=y+card_dy; w=282; h=card_h
             coords[(r,c)]=(x,yy,w,h); nodes.append((r,c,role,a,b))
     # Lines are rendered behind cards. Orthogonal paths use row gaps for cross-lane dependencies.
     for i,(a,b) in enumerate(edges):
@@ -124,8 +158,8 @@ def render(book, index, page):
         el=ET.SubElement(root,'mxCell',id=f'e{i}',edge='1',parent='1',source=f'n{a[0]}{a[1]}',target=f'n{b[0]}{b[1]}',style='edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#75869B;strokeWidth=2;endArrow=block;endFill=1;'+port); ET.SubElement(el,'mxGeometry',relative='1',**{'as':'geometry'})
     for r,c,role,a,b in nodes:
         x,y,w,h=coords[(r,c)]; fill,accent=PALETTE[role]
-        rect(x,y,w,h,fill,accent,10); rect(x+9,y+10,4,h-20,accent,rx=2)
-        txt(x+23,y+26,a,16,INK,700); txt(x+23,y+47,b,13,MUTED)
+        rect(x,y,w,h,fill,accent,10); rect(x+9,y+bar,4,h-2*bar,accent,rx=2)
+        txt(x+23,y+title_dy,a,16,INK,700); txt(x+23,y+sub_dy,b,13,MUTED)
         value=f'<b>{escape(a)}</b><br><font color="{MUTED}" style="font-size:13px">{escape(b)}</font>'
         cell(f'n{r}{c}',x,y,w,h,value,f'rounded=1;arcSize=14;html=1;whiteSpace=wrap;fillColor={fill};strokeColor={accent};strokeWidth=1.4;fontColor={INK};fontFamily=Arial;fontSize=16;align=left;verticalAlign=middle;spacingLeft=15;')
     rect(16,500,W-32,64,'#EAF1F7',rx=12); txt(36,522,'READING NOTE',12,'#3A6485',700); txt(36,546,note,14,INK)
@@ -135,9 +169,10 @@ def render(book, index, page):
 
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
-    book=ET.Element('mxfile',host='app.diagrams.net',type='device',compressed='false',pages=str(len(PAGES)))
-    for i,page in enumerate(PAGES): render(book,i,page)
-    ET.indent(book); ET.ElementTree(book).write(OUT/'research.drawio',encoding='utf-8',xml_declaration=True)
-    print(f'Rendered {len(PAGES)} pages and SVGs into {OUT}')
+    for stem,kicker,pages in BOOKS:
+        book=ET.Element('mxfile',host='app.diagrams.net',type='device',compressed='false',pages=str(len(pages)))
+        for i,page in enumerate(pages): render(book,i,page,kicker)
+        ET.indent(book); ET.ElementTree(book).write(OUT/f'{stem}.drawio',encoding='utf-8',xml_declaration=True)
+        print(f'Rendered {len(pages)} pages and SVGs of {stem}.drawio into {OUT}')
 
 if __name__=='__main__': main()
