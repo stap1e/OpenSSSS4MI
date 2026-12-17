@@ -1,11 +1,16 @@
 """Classifier-induced gradient geometry (docs/CIGG_EXPERIMENTS.md): closed-form gradients, B0
-parity with FixMatch's step, untouched forward and head gradients, diagnostics and CLI wiring."""
+parity with FixMatch's step, untouched forward and head gradients, diagnostics, CLI wiring, the
+launcher's names and report, and the acceptance-rate matcher's CIGG family."""
 import argparse
 import copy
 import csv
 import gc
 import json
 import logging
+import re
+import shlex
+import shutil
+import subprocess
 import sys
 import weakref
 from pathlib import Path
@@ -18,6 +23,7 @@ import yaml
 from torch import nn
 
 from models.model import kaiming_normal_init_weight, unet_3D_wtcls
+from scripts import scd_acceptance_match
 from semi import FixMatchCIGG as entry
 from semi.FixMatchCIGG import ARM_IDS, MODES, CIGGRun, apply_overrides, default_exp, get_parser, validate_args
 from utils import cigg, semi_runner
@@ -481,3 +487,123 @@ def test_cli_wires_the_arm_overrides_and_run_directory(tmp_path, monkeypatch):
     assert kwargs['method_name'] == 'FixMatchCIGG'
     assert kwargs['ema_step_fn'] is not None and kwargs['make_model_fn'] is not None
     assert kwargs['epoch_metrics_fn'] is not None
+
+
+def test_launcher_dry_run_uses_the_entry_names(tmp_path):
+    """Experiment and summary names printed by the launcher equal the entry's default --exp."""
+    if not shutil.which('bash'):
+        pytest.skip('bash not available')
+    arms, seeds, thresholds, eps = ['B0', 'B3', 'b1'], ['2026', '1024'], ['YAML', '0.8', '0.95', '1'], '0.1'
+    out = subprocess.run(
+        ['bash', 'scripts/run_cigg_ablation.sh', '--gpus', '0,1', '--dry-run', '--python', sys.executable,
+         '--checkpoint-path', str(tmp_path), '--arms', ','.join(arms), '--seeds', ','.join(seeds),
+         '--thresholds', ','.join(thresholds), '--eps', eps],
+        capture_output=True, text=True, check=True).stdout
+    commands = re.findall(r'^  CUDA_VISIBLE_DEVICES=.*$', out, flags=re.M)
+    assert len(commands) == len(seeds) * len(thresholds) * len(arms)
+    for command in commands:
+        tokens = shlex.split(command)
+        # "yaml" is the YAML's own threshold: no --conf_thresh on that command, no tag in its name.
+        overrides = ['--conf_thresh', tokens[tokens.index('--conf_thresh') + 1]] if '--conf_thresh' in tokens else []
+        args = get_parser('FLARE10').parse_args([
+            '--u_grad_mode', tokens[tokens.index('--u_grad_mode') + 1], '--cigg_eps', eps, *overrides,
+            '--seed', tokens[tokens.index('--seed') + 1]])
+        exp = default_exp(args, 'FixMatchCIGG')
+        assert tokens[tokens.index('--exp') + 1] == exp
+        assert tokens[tokens.index('--summary_file') + 1] == str(tmp_path / 'summaries' / f'{exp}.json')
+        assert tokens[tokens.index('--protocol') + 1] == 'fast'
+        assert tokens[tokens.index('--paradigm') + 1] == 'ema_teacher'  # what the launcher always passes
+        assert tokens[tokens.index('--loss_u_weight') + 1] == '1.0'
+    printed = [line.split(' thresh=')[1].split(' ')[0] for line in out.splitlines() if line.startswith('[DRY-RUN]')]
+    assert printed == [t.lower() if t.lower() != 'yaml' else '<yaml>' for _ in seeds for t in thresholds for _ in arms]
+    assert not list(tmp_path.iterdir())  # a dry run writes nothing
+
+
+def test_launcher_refuses_the_reference_protocol_and_foreign_arms():
+    if not shutil.which('bash'):
+        pytest.skip('bash not available')
+    for extra in (['--protocol', 'reference'], ['--arms', 'A0'], ['--eps', '0']):
+        proc = subprocess.run(['bash', 'scripts/run_cigg_ablation.sh', '--dry-run', *extra],
+                              capture_output=True, text=True)
+        assert proc.returncode == 1 and '[Error]' in proc.stderr, extra
+
+
+def test_launcher_report_reads_the_summaries(tmp_path, monkeypatch, capsys):
+    """The report block of the launcher, run on fabricated summaries (one arm finished, one
+    without gradient columns, one never run)."""
+    code = Path('scripts/run_cigg_ablation.sh').read_text().split("<<'PYEOF'\n", 1)[1].split('\nPYEOF\n', 1)[0]
+    summaries = tmp_path / 'summaries'
+    summaries.mkdir()
+    for arm, dice, extra in (('original', 0.70, {'last_select_rate': 0.3, 'last_select_fg_share': 0.1,
+                                                  'last_feat_grad_u_over_l': 0.5, 'last_u_grad_cos_white': 0.97,
+                                                  'last_u_grad_cos_applied': 1.0, 'last_u_grad_norm_applied': 1.0,
+                                                  'last_u_grad_norm_orig': 1.0, 'last_gram_eig_min': 0.4,
+                                                  'last_gram_eig_max': 1.6, 'last_gram_offdiag_abs_mean': 0.26,
+                                                  'last_w_norm_min': 1.1, 'last_w_norm_max': 1.7}),
+                             ('precond', 0.71, {}),
+                             ('precond_match', 0.72, {'last_select_rate': 0.28, 'last_feat_grad_u_over_l': 0.6,
+                                                       'last_u_grad_cos_white': 0.97, 'last_u_grad_cos_applied': 0.99,
+                                                       'last_u_grad_norm_applied': 2.0,
+                                                       'last_u_grad_norm_orig': 1.0})):
+        rows = {'best_mdice_model': dice, 'best_mdice_ema': dice + 0.01, 'best_mdice_primary': dice + 0.01,
+                'epochs_completed': 75, 'total_epochs': 75, **extra}
+        (summaries / f'{exp_name(arm, "FLARE10", 2026, 0.1)}.json').write_text(json.dumps(rows))
+    report = tmp_path / 'report.md'
+    monkeypatch.setattr(sys, 'argv', [sys.executable, str(summaries), str(report), 'FLARE10',
+                                      'original,norm,precond,precond_match', '2026', '0.1', ''])
+    exec(compile(code, 'run_cigg_ablation.sh:report', 'exec'), {'__name__': '__main__'})
+    text = report.read_text()
+    assert text.startswith('# CIGG comparison: FLARE10 (ridge eps = 0.1, thresholds = dataset YAML)')
+    per_run = [line for line in text.split('Across seeds')[0].splitlines() if line.startswith('| B')]
+    assert len(per_run) == 4 and {line.count('|') for line in per_run} == {21}  # 20 columns in every row
+    assert '| B0 original | 2026 | yaml | 0.7000 | 0.7100 | 0.7100 | - | 0.300 | 0.100 | 0.500 | 0.9700 | 1.0000 | 1.0000 | 0.400 | 1.600 | 0.260 | 1.100/1.700 | - | - | 75/75 |' in text
+    assert '| B2 precond | 2026 | yaml | 0.7100 | 0.7200 | 0.7200 | - | - | - | - | - | - | - | - | - | - | -/- | - | - | 75/75 |' in text
+    assert '| B3 precond_match | 2026 | yaml | 0.7200 | 0.7300 | 0.7300 | - | 0.280 | - | 0.600 | 0.9700 | 0.9900 | 2.0000 |' in text
+    assert '| B1 norm | 2026 | yaml | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | MISSING |' in text
+    assert '| B0 original | yaml | 1/1 | 0.7000 | 0.7100 | 0.7100 | 0.300 | 0.500 | 0.9700 | 1.0000 | 1.0000 |' in text
+    assert '| B1 norm | yaml | 0/1 | - | - | - | - | - | - | - | - |' in text
+    assert 'Comparison report saved to' in capsys.readouterr().out
+
+
+def _fabricate_cigg_run(ckpt_root, mode, seed, thresh, rates, ema, model):
+    """What the launcher and the entry leave behind for one finished run."""
+    exp = exp_name(mode, 'FLARE10', seed, 0.1, thresh)
+    run_dir = ckpt_root / 'FixMatchCIGG' / 'Ep75bs4_flare22_seed10' / f'thresh{thresh or 0.95}_{exp}'
+    run_dir.mkdir(parents=True)
+    rows = [{'epoch': e, 'select_rate': rate, 'select_fg_share': 0.1, 'u_grad_cos_white': 0.97} for e, rate in enumerate(rates)]
+    with (run_dir / 'epoch_metrics.csv').open('w', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    (ckpt_root / 'summaries').mkdir(exist_ok=True)
+    (ckpt_root / 'summaries' / f'{exp}.json').write_text(json.dumps({
+        'cp_path': '/nonexistent/run/dir',  # as after moving a checkpoint root: found by name instead
+        'best_mdice_ema': ema, 'best_mdice_model': model, 'epochs_completed': len(rates), 'total_epochs': len(rates)}))
+
+
+def test_acceptance_match_cigg_family(tmp_path):
+    root = tmp_path / 'ckpt'
+    _fabricate_cigg_run(root, 'original', 2026, None, [0.5, 0.6, 0.7], 0.75, 0.74)  # reference: rate 0.6
+    _fabricate_cigg_run(root, 'precond_match', 2026, None, [0.8, 0.85, 0.9], 0.80, 0.79)  # +0.05 Dice, far more labels
+    _fabricate_cigg_run(root, 'precond_match', 2026, 0.98, [0.7, 0.75, 0.8], 0.80, 0.79)
+    _fabricate_cigg_run(root, 'precond_match', 2026, 0.99, [0.5, 0.55, 0.6], 0.77, 0.76)
+    out = tmp_path / 'match.md'
+    assert scd_acceptance_match.main(['--family', 'cigg', '--ckpt-root', str(root), '--seeds', '2026', '--arms', 'B1,B2,B3',
+                                      '--thresholds', 'yaml,0.98,0.99', '--out', str(out)]) == 0
+    text = out.read_text()
+    assert '# Acceptance-rate match: FLARE10 (cigg; reference original @ yaml, ridge eps 0.1)' in text
+    # Reference rate 0.6 lies a quarter of the way between the 0.99 run (0.55) and the 0.98 run (0.75).
+    assert '| precond_match | 2026 | yaml | 0.850 | 0.600 | 0.0500 | 0.0500 |' in text
+    assert '| precond_match | 2026 | 0.99 | 0.550 | 0.600 | 0.0200 | 0.0200 | 0.0275 | 0.0275 |' in text
+    assert '| precond | 2026 | - | - | 0.600 | - | - | - | - |' in text  # B2: never run
+    assert '| original | 2026 | yaml | 0.600 | 0.700 | 0.100 | 0.7500 | 0.7400 | 3/3 |' in text
+    # Defaults of the family: checkpoint root, report name and arms.
+    assert scd_acceptance_match.main(['--family', 'cigg', '--ckpt-root', str(root), '--arms', 'B3',
+                                      '--thresholds', 'yaml', '--out', str(tmp_path / 'default.md')]) == 0
+    assert '| precond_match | 2026 | yaml | 0.850 | 0.600 | 0.0500 | 0.0500 |' in (tmp_path / 'default.md').read_text()
+
+
+def test_acceptance_match_defaults_to_the_scd_family():
+    assert set(scd_acceptance_match.FAMILIES) == {'scd', 'cigg'}
+    assert scd_acceptance_match.FAMILIES['scd']['ckpt_root'] == './checkpoints/SCD_Head'
+    assert scd_acceptance_match.FAMILIES['cigg']['ckpt_root'] == './checkpoints/CIGG'

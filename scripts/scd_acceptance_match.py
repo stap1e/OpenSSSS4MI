@@ -1,12 +1,13 @@
 #!/usr/bin/env python
 """Compare classification-head arms at an equal pseudo-label acceptance rate.
 
-Stage 2 of docs/SCD_HEAD_STAGE1_EXPERIMENTS.md. After the threshold sweep of
-scripts/run_scd_head_ablation.sh (--thresholds), an arm has one run per threshold. This
-script reads the launcher's summaries (<ckpt-root>/summaries/*.json) and each run's
-epoch_metrics.csv, takes the acceptance rate of a run as the mean of the per-epoch
-teacher `select_rate`, and compares every arm with a reference run of the same seed
-(default: A0 at the dataset YAML's threshold):
+Stage 2 of docs/SCD_HEAD_STAGE1_EXPERIMENTS.md (`--family scd`, the default) and the dose
+check of docs/CIGG_EXPERIMENTS.md (`--family cigg`). After the threshold sweep of the
+family's launcher (--thresholds), an arm has one run per threshold. This script reads the
+launcher's summaries (<ckpt-root>/summaries/*.json) and each run's epoch_metrics.csv, takes
+the acceptance rate of a run as the mean of the per-epoch teacher `select_rate`, and
+compares every arm with a reference run of the same seed (default: the control arm A0 / B0
+at the dataset YAML's threshold):
 
   fixed threshold  the arm's run at the reference threshold, when it exists
   nearest          the arm's swept run whose acceptance rate is closest to the reference's
@@ -27,28 +28,41 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils.scd_arms import exp_name, normalize_head  # noqa: E402
+from utils import cigg_arms, scd_arms  # noqa: E402
 
 DICE = {'ema': 'best_mdice_ema', 'model': 'best_mdice_model'}
 
+# Per family: the arm table, its name normaliser and naming rule, the entry's
+# method name (run directories live under it), the launcher's default checkpoint root, the
+# default arms and reference, and the knob that the preconditioned / cosine arms carry in
+# their experiment names.
+FAMILIES = {
+    'scd': {'arms': scd_arms, 'method': scd_arms.METHOD_NAME, 'ckpt_root': './checkpoints/SCD_Head',
+            'arms_default': 'A1,A2,A3', 'reference': 'A0', 'knob': ('scale', 8.0), 'knob_title': 'scale init',
+            'normalize': scd_arms.normalize_head},
+    'cigg': {'arms': cigg_arms, 'method': cigg_arms.METHOD_NAME, 'ckpt_root': './checkpoints/CIGG',
+             'arms_default': 'B1,B2,B3', 'reference': 'B0', 'knob': ('eps', cigg_arms.DEFAULT_RIDGE),
+             'knob_title': 'ridge eps', 'normalize': cigg_arms.normalize_mode},
+}
 
-def find_epoch_metrics(ckpt_root, summary, exp):
+
+def find_epoch_metrics(ckpt_root, summary, exp, method):
     """epoch_metrics.csv of a run: where the summary says it was written, else by run-directory name."""
     recorded = Path(summary.get('cp_path', '')) / 'epoch_metrics.csv'
     if recorded.is_file():
         return recorded
-    hits = sorted((Path(ckpt_root) / 'FixMatchSCD').glob(f'*/thresh*_{exp}/epoch_metrics.csv'))
+    hits = sorted((Path(ckpt_root) / method).glob(f'*/thresh*_{exp}/epoch_metrics.csv'))
     return hits[0] if len(hits) == 1 else None
 
 
-def load_run(ckpt_root, head, dataset, seed, scale, thresh):
+def load_run(ckpt_root, family, arm, dataset, seed, knob, thresh):
     """Rates and Dice of one run, or None when its summary or epoch_metrics.csv is missing."""
-    exp = exp_name(head, dataset, seed, scale, thresh)
+    exp = family['arms'].exp_name(arm, dataset, seed, knob, thresh)
     try:
         summary = json.loads((Path(ckpt_root) / 'summaries' / f'{exp}.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
-    csv_path = find_epoch_metrics(ckpt_root, summary, exp)
+    csv_path = find_epoch_metrics(ckpt_root, summary, exp, family['method'])
     if csv_path is None:
         return None
     with csv_path.open(newline='', encoding='utf-8') as f:
@@ -120,39 +134,54 @@ def parse_thresholds(text):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--ckpt-root', default='./checkpoints/SCD_Head',
-                        help='Launcher root; summaries are read from <ckpt-root>/summaries (default: %(default)s).')
+    parser.add_argument('--family', choices=sorted(FAMILIES), default='scd',
+                        help='Which study the runs come from: scd (SCD-Head) or cigg (CIGG) (default: %(default)s).')
+    parser.add_argument('--ckpt-root', default=None,
+                        help='Launcher root; summaries are read from <ckpt-root>/summaries '
+                             '(default: the family\'s launcher root).')
     parser.add_argument('--dataset', default='FLARE10', help='Dataset alias the launcher ran on (default: %(default)s).')
     parser.add_argument('--seeds', default='2026', help='Comma-separated seeds; matching is done per seed (default: %(default)s).')
-    parser.add_argument('--arms', default='A1,A2,A3', help='Arms compared with the reference.')
+    parser.add_argument('--arms', default=None, help='Arms compared with the reference (default: the family\'s non-control arms).')
     parser.add_argument('--thresholds', default='yaml,0.8,0.9,0.98,0.99',
                         help='Swept thresholds; "yaml" is the dataset YAML\'s (default: %(default)s).')
-    parser.add_argument('--scale', type=float, default=8.0, help='Starting scale passed to the launcher.')
-    parser.add_argument('--reference', type=normalize_head, default='A0',
-                        help='Arm every other arm is compared with (ID or name, default: %(default)s).')
+    parser.add_argument('--scale', type=float, default=None,
+                        help='Starting scale the SCD launcher passed (--family scd, default: 8).')
+    parser.add_argument('--eps', type=float, default=None,
+                        help='Ridge eps the CIGG launcher passed (--family cigg, default: 0.1).')
+    parser.add_argument('--reference', type=str, default=None,
+                        help='Arm every other arm is compared with (ID or name, default: the family\'s control).')
     parser.add_argument('--reference-thresh', default='yaml',
                         help='Threshold of the reference runs: "yaml" or a number (default: %(default)s).')
-    parser.add_argument('--out', default=None, help='Markdown report (default: <ckpt-root>/scd_acceptance_match_<dataset>.md).')
+    parser.add_argument('--out', default=None,
+                        help='Markdown report (default: <ckpt-root>/<family>_acceptance_match_<dataset>.md).')
     args = parser.parse_args(argv)
 
+    family, table = FAMILIES[args.family], FAMILIES[args.family]['arms']
+    normalize = family['normalize']
+    knob_name, knob_default = family['knob']
+    knob = getattr(args, knob_name)
+    if knob is None:
+        knob = knob_default
+    ckpt_root = args.ckpt_root or family['ckpt_root']
     seeds = [s.strip() for s in args.seeds.split(',') if s.strip()]
-    arms = [normalize_head(a) for a in args.arms.split(',') if a.strip()]
+    arms = [normalize(a) for a in (args.arms or family['arms_default']).split(',') if a.strip()]
+    reference = normalize(args.reference or family['reference'])
     thresholds = parse_thresholds(args.thresholds)
     reference_thresh = parse_thresholds(args.reference_thresh)[0]
     # The reference threshold is always loaded, also when the sweep does not include it.
     loaded = thresholds if reference_thresh in thresholds else [reference_thresh, *thresholds]
-    runs = {}  # (head, seed, thresh) -> run or None
+    runs = {}  # (arm, seed, thresh) -> run or None
     for seed in seeds:
-        for head in [args.reference, *arms]:
+        for arm in [reference, *arms]:
             for thresh in loaded:
-                runs[(head, seed, thresh)] = load_run(args.ckpt_root, head, args.dataset, seed, args.scale, thresh)
+                runs[(arm, seed, thresh)] = load_run(ckpt_root, family, arm, args.dataset, seed, knob, thresh)
 
     def deltas(run, reference):
         return {k: delta(run['dice'][k], reference['dice'][k]) for k in DICE} if run and reference else {k: None for k in DICE}
 
     lines = [
-        f'# Acceptance-rate match: {args.dataset} (reference {args.reference}'
-        f'{" @ yaml" if reference_thresh is None else f" @ {reference_thresh:g}"}, scale init {args.scale:g})', '',
+        f'# Acceptance-rate match: {args.dataset} ({args.family}; reference {reference}'
+        f'{" @ yaml" if reference_thresh is None else f" @ {reference_thresh:g}"}, {family["knob_title"]} {knob:g})', '',
         'Acceptance rate = mean over epochs of the teacher\'s per-epoch `select_rate` (epoch_metrics.csv). '
         'ΔDice is against the reference run of the same seed.', '',
         '## Runs', '',
@@ -160,7 +189,7 @@ def main(argv=None):
         '| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |',
     ]
     for seed in seeds:
-        for head in [args.reference, *arms]:
+        for head in [reference, *arms]:
             for thresh in loaded:
                 run = runs[(head, seed, thresh)]
                 if run is None:
@@ -173,12 +202,12 @@ def main(argv=None):
     comparisons = {head: [] for head in arms}  # per seed: dict of the three comparisons
     for head in arms:
         for seed in seeds:
-            reference = runs[(args.reference, seed, reference_thresh)]
+            ref = runs[(reference, seed, reference_thresh)]
             swept = [r for r in (runs[(head, seed, t)] for t in thresholds) if r is not None]
-            row = {'seed': seed, 'reference': reference, 'fixed': runs[(head, seed, reference_thresh)],
+            row = {'seed': seed, 'reference': ref, 'fixed': runs[(head, seed, reference_thresh)],
                    'nearest': None, 'interpolated': None}
-            if reference and swept:
-                row['nearest'], row['interpolated'] = match(swept, reference['rate_mean'])
+            if ref and swept:
+                row['nearest'], row['interpolated'] = match(swept, ref['rate_mean'])
             comparisons[head].append(row)
 
     for title, key, note in (
@@ -219,7 +248,7 @@ def main(argv=None):
             *[mean_std([d[k] for d in picked[key]]) for key in ('fixed', 'nearest', 'interpolated') for k in ('ema', 'model')]))
 
     text = '\n'.join(lines) + '\n'
-    out = Path(args.out) if args.out else Path(args.ckpt_root) / f'scd_acceptance_match_{args.dataset}.md'
+    out = Path(args.out) if args.out else Path(ckpt_root) / f'{args.family}_acceptance_match_{args.dataset}.md'
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding='utf-8')
     print(text)
