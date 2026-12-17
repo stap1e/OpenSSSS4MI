@@ -43,7 +43,24 @@ def test_index():
             assert f"figures/paper/{key}.svg" in (ROOT / path).read_text(encoding="utf8")
 
 
+def test_single_file_atlas(tmp_path):
+    """The export embeds every page, book and guide; nothing is left to relative paths."""
+    from scripts.paper_figures.export_atlas import export, pages
+    out = tmp_path / "atlas.html"
+    embedded = export(out)
+    text = out.read_text(encoding="utf8")
+    viewer = (ROOT / "docs/index.html").read_text(encoding="utf8")
+    assert embedded == len(pages(viewer, "papers")) + len(pages(viewer, "flows")) + 3
+    assert text.count("data:image/svg+xml;base64,") + text.count("data:application/octet-stream;base64,") == embedded
+    assert text.count("data:text/markdown;base64,") == 2 and "assets={};" not in text
+    assert "src=\"figures/" not in text and "$(s).href=repo" not in text
+    for key in KEYS:
+        assert f"figures/paper/{key}.svg\":" in text
+
+
 if __name__ == "__main__":
+    import tempfile
     test_paper_figures()
     test_index()
-    print("All seven paper pages, SVGs and figure indexes passed.")
+    test_single_file_atlas(Path(tempfile.mkdtemp()) / "atlas.html")
+    print("All seven paper pages, SVGs, figure indexes and the single-file export passed.")

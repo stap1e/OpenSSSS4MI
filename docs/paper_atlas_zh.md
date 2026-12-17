@@ -121,7 +121,7 @@ A0 是带偏置的线性头。A1 只归一化类别权重。A2 额外归一化�
 
 - **手动编辑**　在 diagrams.net 打开 [paper-figures.drawio](figures/paper/paper-figures.drawio)。每页可分别改标题、箭头、图例和参数。合成切片与特征块是独立嵌入素材。保存后请逐页导出对应同名 SVG，保留白底，导出全部内容。GitHub 与本地浏览页读取这些 SVG。
 - **代码生成**　以下命令把新图写入 `build/paper/`，避免覆盖手工改图。生成器使用固定随机种子，图 4 和图 5 的数值为文档快照。更新实验记录时，同步修改 [build.py](../scripts/paper_figures/build.py) 的 `cosine`、`loop` 与 `cigg`，逐项核对后再替换正式文件。手动编辑和脚本生成是两种维护方式，彼此不会自动回写。
-- **离线快照**　`docs/index.html` 读取本地 SVG。需要单文件时，把其中空对象 `assets` 换成"相对路径 → data URI"的映射（七张论文图、十三张流程图和三个 Draw.io 文件），页内的 `res()` 会优先使用内嵌资源；两份中文手册的链接也可换成内嵌的 data URI。
+- **离线快照**　`docs/index.html` 读取本地 SVG。[export_atlas.py](../scripts/paper_figures/export_atlas.py) 生成单文件：把页面里空对象 `assets` 换成"相对路径 → data URI"的映射（七张论文图、十三张流程图和三个 Draw.io 文件），并把两份中文手册内嵌为下载链接；页内的 `res()` 会优先使用内嵌资源。只依赖 Python 标准库。
 - **流程图维护**　[render_research_diagrams.py](../scripts/render_research_diagrams.py) 生成两本 Draw.io：十页研究流程图（[research.drawio](figures/research.drawio)）和三页分类头流程图（[classification_heads.drawio](figures/classification_heads.drawio)）。新旧两套图源文件互相独立。
 
 ```bash
@@ -129,6 +129,8 @@ python -m pip install -r requirements-figures.txt
 python scripts/paper_figures/build.py
 # Check the figures and indexes currently in the repository
 python tests/test_paper_figures.py
+# One HTML file with every figure, Draw.io book and guide inside
+python scripts/paper_figures/export_atlas.py build/OpenSSSS4MI-atlas.html
 # Optional export using Inkscape
 inkscape build/paper/03-moe.svg --export-filename=build/paper/03-moe.pdf
 inkscape build/paper/03-moe.svg --export-width=3600 --export-filename=build/paper/03-moe.png
