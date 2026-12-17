@@ -100,19 +100,19 @@ FixMatch 把无监督损失在类别空间的误差 e 经分类头映射到特�
 ## 6. 对照阶段：命令
 
 ```bash
-export PY=/home/hongyu/miniconda3/envs/new/bin/python   # 或任意带 CUDA 的 torch 环境
+export PY="$(command -v python)"   # 在已激活的训练环境中执行
 
 # 先只打印命令
-bash scripts/run_cigg_ablation.sh --python $PY --dry-run
+bash scripts/run_cigg_ablation.sh --python "$PY" --gpus 0 --dry-run
 
 # 第一步：只跑 B0，读它的诊断（第 5 节）。几何没有系统性问题时到此为止
-bash scripts/run_cigg_ablation.sh --python $PY --arms B0
+bash scripts/run_cigg_ablation.sh --python "$PY" --arms B0
 
-# 四臂，种子 2026，阈值取数据集 YAML 的 0.95
-bash scripts/run_cigg_ablation.sh --python $PY
+# 四臂，种子 2026，请先确认本地 YAML 阈值为 0.95
+bash scripts/run_cigg_ablation.sh --python "$PY"
 
 # 扩到三个种子，在 GPU 5 和 6 上排队
-bash scripts/run_cigg_ablation.sh --python $PY --gpus 5,6 --seeds 2026,1024,2027
+bash scripts/run_cigg_ablation.sh --python "$PY" --gpus 5,6 --seeds 2026,1024,2027
 
 # 单次运行
 python semi/FixMatchCIGG.py --cli_dataset FLARE10 --device cuda:1 --u_grad_mode B3 --exp cigg_check

@@ -187,6 +187,7 @@ Preview the experiment commands without launching training. The launchers can cr
 bash scripts/run_grad_path_ablation.sh --python python --gpus 0 --dry-run
 bash scripts/run_scd_head_ablation.sh --python python --gpus 0 --dry-run
 bash scripts/run_moe_head_ablation.sh --python python --gpus 0 --dry-run
+bash scripts/run_cigg_ablation.sh --python python --gpus 0 --dry-run
 ```
 
 This next command **starts GPU training**. Choose a fresh experiment name. A matching `latest.pth` can trigger automatic resume.

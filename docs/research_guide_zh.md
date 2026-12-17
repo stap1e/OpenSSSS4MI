@@ -208,14 +208,14 @@ SCD-Head 改的是分类头的前向。CIGG（分类头诱导的梯度几何）�
 `--u_grad_mode` 也接受 ID（`B0` 到 `B3`，不分大小写）。
 
 ```bash
-# 只打印命令；默认 B0 到 B3、FLARE10、种子 2026、阈值取数据集 YAML 的 0.95、自动选择空闲 GPU
-bash scripts/run_cigg_ablation.sh --python /path/to/env/bin/python --dry-run
+# 只打印命令；默认 B0 到 B3、FLARE10、种子 2026、阈值来自当前 YAML，实验方案为 0.95、自动选择空闲 GPU
+bash scripts/run_cigg_ablation.sh --python python --dry-run
 # 第一步只跑 B0，读它的梯度几何诊断
-bash scripts/run_cigg_ablation.sh --python /path/to/env/bin/python --arms B0
+bash scripts/run_cigg_ablation.sh --python python --arms B0
 # 四个臂、三个种子，在 GPU 5 和 6 上排队
 bash scripts/run_cigg_ablation.sh --gpus 5,6 --seeds 2026,1024,2027
 # 接受率匹配：在 0.95 之外再扫四个阈值，随后离线匹配。与 SCD 用同一脚本，加 --family cigg
-bash scripts/run_cigg_ablation.sh --python /path/to/env/bin/python --arms B0,B3 --thresholds 0.8,0.9,0.98,0.99
+bash scripts/run_cigg_ablation.sh --python python --arms B0,B3 --thresholds 0.8,0.9,0.98,0.99
 python scripts/scd_acceptance_match.py --family cigg --ckpt-root ./checkpoints/CIGG --seeds 2026 --arms B3 --thresholds yaml,0.8,0.9,0.98,0.99
 # 单次运行
 python semi/FixMatchCIGG.py --cli_dataset FLARE10 --device cuda:1 --u_grad_mode B3 --exp cigg_check

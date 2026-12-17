@@ -81,6 +81,7 @@ python semi/FixMatch.py --cli_dataset FLARE10 --help
 bash scripts/run_grad_path_ablation.sh --gpus 0 --python python --dry-run
 bash scripts/run_scd_head_ablation.sh --gpus 0 --python python --dry-run
 bash scripts/run_moe_head_ablation.sh --gpus 0 --python python --dry-run
+bash scripts/run_cigg_ablation.sh --gpus 0 --python python --dry-run
 ```
 
 诊断训练问题时先核对是否选错了协议。`reference` 保留原 FixMatch 的学生分开前向、FP32 和 CPU 增强。`fast` 可合并学生前向并使用混合精度和 GPU 增强。GradPath 使用自定义训练步，配对实验统一使用 `fast`。
