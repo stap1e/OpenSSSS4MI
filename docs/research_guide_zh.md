@@ -192,6 +192,8 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 python -m pytest -q tests/test_scd_hea
 
 ## CIGG
 
+[无监督特征梯度图](figures/paper/07-cigg.svg) · [实验文档与诊断读法](CIGG_EXPERIMENTS.md)
+
 SCD-Head 改的是分类头的前向。CIGG（分类头诱导的梯度几何）保留前向，只改无监督损失传向特征网络的梯度。模型仍是 `unet_3D_wtcls`，分类头是带偏置的 `1×1×1 Conv3d`。设 `e = ∂L_U/∂z_u`，`Ŵ` 是行单位化的类权重，`A = (Ŵ Ŵᵀ + εI)^(-1/2)`。问题、诊断量与判读规则见 [CIGG 实验](CIGG_EXPERIMENTS.md)。
 
 [训练入口](../semi/FixMatchCIGG.py) 把[共享训练循环](../utils/semi_runner.py) 的 EMA 步原样包起来，只在学生的分类头上挂钩子（[utils/cigg.py](../utils/cigg.py)）；数据顺序、增强、AMP、AdamW、多项式学习率、EMA 和验证都不变。入口只支持 `--protocol fast` 与 `--paradigm ema_teacher`：`reference` 协议按定义是未改动的步。

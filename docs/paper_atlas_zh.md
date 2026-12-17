@@ -1,10 +1,10 @@
 # OpenSSSS4MI 论文图解
 
-[项目首页](../README.md) · [配置手册](setup_zh.md) · [实验命令](research_guide_zh.md) · [六页可编辑源图](figures/paper/paper-figures.drawio) · [十页研究流程图](figures/research.drawio) · [三页分类头流程图](figures/classification_heads.drawio)
+[项目首页](../README.md) · [配置手册](setup_zh.md) · [实验命令](research_guide_zh.md) · [七页可编辑源图](figures/paper/paper-figures.drawio) · [十页研究流程图](figures/research.drawio) · [三页分类头流程图](figures/classification_heads.drawio)
 
-读图时先选一个问题。想知道伪标签如何参与训练，看图 1 和图 6。想区分特征与分类头的作用，看图 2 至图 4。想研究同一套网络多算一次的价值，看图 5。
+读图时先选一个问题。想知道伪标签如何参与训练，看图 1 和图 6。想区分特征与分类头的作用，看图 2 至图 4 和图 7。想研究同一套网络多算一次的价值，看图 5。
 
-图中的切片、器官轮廓、预测和置信度由[数值体模](../scripts/paper_figures/phantom.py)合成，只解释张量的空间对应关系。图 4C 与图 5C 引用仓库的实验记录，图 6C 为手算示例。六张图展示不同对照，不能拼成一套同时启用的训练方法。
+图中的切片、器官轮廓、预测和置信度由[数值体模](../scripts/paper_figures/phantom.py)合成，只解释张量的空间对应关系。图 4C、图 5C 与图 7C 引用仓库的实验记录，图 6C 为手算示例。七张图展示不同对照，不能拼成一套同时启用的训练方法。
 
 ## 01　FixMatch 如何把弱视图的预测传到强视图
 
@@ -94,12 +94,34 @@ A0 是带偏置的线性头。A1 只归一化类别权重。A2 额外归一化�
 
 [线性门控](../semi/experiments/common/voxel_detox.py) · [阈值搜索](../semi/thresholds.py) · [更新时机](../semi/ThreshGuide.py)
 
+## 07　CIGG 把无监督梯度送进特征之前做了什么
+
+![无监督特征梯度的来源、四种处理，以及保持不变的量](figures/paper/07-cigg.svg)
+
+**A　青色箭头从右向左读。** 设强视图 logits 为 $z$，无监督损失在它上面留下误差 $e=\partial\mathcal L_U/\partial z$。分类头是逐体素的线性映射 $z=Wf+b$，所以到达解码器特征的梯度是 $g_f=W^\top e$。类方向相关或类权重范数悬殊时，这个映射在不同方向上的放缩并不相同。监督分支不经过这条路径。
+
+**B　四种处理只替换这一处梯度。**
+
+| 臂 | `--u_grad_mode` | 进入解码器特征的无监督梯度 | 要分离的因素 |
+| --- | --- | --- | --- |
+| B0 | `original` | $W^\top e$ | 对照，FixMatch 原步 |
+| B1 | `norm` | $W^\top e/\lVert W^\top e\rVert$ | 只改范数 |
+| B2 | `precond` | $\hat W^\top Ae$，$A=(\hat W\hat W^\top+\varepsilon I)^{-1/2}$ | 类空间预条件，$\hat W$ 为单位化后的类权重 |
+| B3 | `precond_match` | $\lVert W^\top e\rVert/\lVert\hat W^\top Ae\rVert\cdot\hat W^\top Ae$ | B2 的方向配上 B0 的逐体素范数 |
+
+**C　保持不变的量，以及先读的数字。** 前向预测、监督梯度以及无监督损失给分类头自身的梯度都与 FixMatch 逐位相同，B0 的训练步就是 FixMatch 的步。右下角是 FLARE10 前 25 步、B0 对照的诊断均值（[记录](CIGG_EXPERIMENTS.md)）：只去掉类权重范数几乎不转动这段梯度（余弦 0.99），完整预条件把它转开约 37°（余弦 0.80），范数降到原来的 24%。这是初始化附近的快照，不是训练结论。
+
+这个度量变换是候选的预条件子，不是自然梯度：$A$ 不含 Fisher 信息。B2 同时改变方向和范数，B3 保留范数，B1 只保留方向，三者用来区分方向改善与有效学习率的变化。
+
+[处理函数 `treat_gradient`](../utils/cigg.py) · [训练入口](../semi/FixMatchCIGG.py) · [实验文档](CIGG_EXPERIMENTS.md) · [流程图](figures/cigg.svg)
+
 <a id="editing"></a>
 
 ## 编辑、导出与复核
 
 - **手动编辑**　在 diagrams.net 打开 [paper-figures.drawio](figures/paper/paper-figures.drawio)。每页可分别改标题、箭头、图例和参数。合成切片与特征块是独立嵌入素材。保存后请逐页导出对应同名 SVG，保留白底，导出全部内容。GitHub 与本地浏览页读取这些 SVG。
-- **代码生成**　以下命令把新图写入 `build/paper/`，避免覆盖手工改图。生成器使用固定随机种子，图 4 和图 5 的数值为文档快照。更新实验记录时，同步修改 [build.py](../scripts/paper_figures/build.py) 的 `cosine` 与 `loop`，逐项核对后再替换正式文件。手动编辑和脚本生成是两种维护方式，彼此不会自动回写。
+- **代码生成**　以下命令把新图写入 `build/paper/`，避免覆盖手工改图。生成器使用固定随机种子，图 4 和图 5 的数值为文档快照。更新实验记录时，同步修改 [build.py](../scripts/paper_figures/build.py) 的 `cosine`、`loop` 与 `cigg`，逐项核对后再替换正式文件。手动编辑和脚本生成是两种维护方式，彼此不会自动回写。
+- **离线快照**　`docs/index.html` 读取本地 SVG。需要单文件时，把其中空对象 `assets` 换成"相对路径 → data URI"的映射（七张论文图、十三张流程图和三个 Draw.io 文件），页内的 `res()` 会优先使用内嵌资源；两份中文手册的链接也可换成内嵌的 data URI。
 - **流程图维护**　[render_research_diagrams.py](../scripts/render_research_diagrams.py) 生成两本 Draw.io：十页研究流程图（[research.drawio](figures/research.drawio)）和三页分类头流程图（[classification_heads.drawio](figures/classification_heads.drawio)）。新旧两套图源文件互相独立。
 
 ```bash

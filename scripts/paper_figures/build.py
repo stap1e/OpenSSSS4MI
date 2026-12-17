@@ -3,7 +3,7 @@ from pathlib import Path
 import argparse
 from xml.etree import ElementTree as ET
 from math import cos, sin
-from art import Page, INK, MUTED, BLUE, TEAL, RED, GOLD, VIOLET, WHITE, LINE, SERIF
+from art import Page, INK, MUTED, BLUE, TEAL, RED, GOLD, VIOLET, WHITE, LINE, SANS, SERIF
 
 ROOT=Path(__file__).resolve().parents[2]
 
@@ -350,6 +350,73 @@ def gates(book):
     return p
 
 
+
+
+def cigg(book):
+    p=Page(book,'07-cigg','07  CIGG • Unlabeled gradient geometry',766)
+    T,L=p.text,p.link
+    p.panel(12,12,1476,352,'A','Where the unlabeled feature gradient comes from',0)
+    # Forward pass of the student's strong-view branch, read left to right.
+    p.scan(56,88,105,'strong',True)
+    T(108,228,'Strong view',22)
+    p.unet(236,72,382,124,0)
+    L((161,140),(236,140))
+    L((618,140),(650,140))
+    for j in range(4):p.plane(654+j*13,96-j*8,61,108,2)
+    T(703,228,'Feature f',23,TEAL,True)
+    L((758,140),(836,140))
+    for j in range(4):
+        for k in range(4):
+            p.box(845+j*25,91+k*25,21,21,['#835AA8','#B1A3DF','#664296','#957FCA'][(j*3+k*k+1)%4],'none',3)
+    T(893,228,'Head W, b',23,VIOLET,True)
+    L((946,140),(1020,140))
+    p.scan(1020,85,110,'pseudo')
+    T(1075,228,'Strong logits',22)
+    ul=p.chip(1196,105,150,70,'U loss',2,25)
+    L((1130,140),(ul,0,.5))
+    T(1271,55,'Teacher target',20,MUTED)
+    L((1271,63),(1271,105),c=GOLD,lw=2)
+    # The same path backwards: e at the logits, through Wᵀ, into the decoder features.
+    e=p.chip(990,296,60,46,'e',2,24)
+    L((1271,175),(e,.5,0),[(1271,272),(1020,272)],TEAL,3)
+    T(1062,319,'error at the strong-view logits',19,MUTED,align='start')
+    w=p.chip(838,296,100,46,'Wᵀ',3,24)
+    g=p.chip(600,296,200,46,'g_f = Wᵀ e',2,23)
+    L((990,319),(938,319),c=TEAL,lw=3.5)
+    L((838,319),(800,319),c=TEAL,lw=3.5)
+    L((600,319),(470,206),[(470,319)],TEAL,3.5)
+    T(440,262,'θ',24,INK,True,SERIF,align='end')
+    T(440,292,'L + U',20,TEAL,True,align='end')
+    # The four arms differ only in the arrow that reaches θ.
+    p.panel(12,384,800,334,'B','Four treatments of that one gradient',3)
+    for j,(arm,formula,note) in enumerate([
+        ('B0','Wᵀ e','FixMatch, unchanged'),
+        ('B1','Wᵀ e / ‖Wᵀ e‖','norm only, direction kept'),
+        ('B2','Ŵᵀ A e,   A = (Ŵ Ŵᵀ + εI)^(−1/2)','preconditioned in class space'),
+        ('B3','‖Wᵀ e‖ / ‖Ŵᵀ A e‖  ·  Ŵᵀ A e','B2 at the norm of B0, per voxel')]):
+        y=452+64*j
+        p.box(32,y,470,54,WHITE,'#CFC3E7',13)
+        p.circ(62,y+27,23,'#EBE4FB')
+        T(62,y+27,arm,20,VIOLET,True)
+        T(100,y+27,formula,23,VIOLET,False,SERIF,'start',390)
+        T(792,y+27,note,19,MUTED,False,SANS,'end',260)
+    # Forward predictions and every other gradient are those of FixMatch.
+    p.panel(824,384,664,334,'C','What stays the same, and what to read first',1)
+    for j,(label,replaced) in enumerate([
+        ('Strong-view prediction',False),('Supervised gradient  (θ, W, b)',False),
+        ('Classifier gradient from L_U',False),('Unlabeled gradient into θ',True)]):
+        y=446+43*j
+        T(852,y+19,label,21,INK,False,SANS,'start',430)
+        p.chip(1290,y,170,38,'replaced' if replaced else 'unchanged',2 if replaced else 4,19)
+    T(1156,642,'Read B0 first   ·   first 25 steps on FLARE10',20,GOLD,True)
+    for x,value,label in [(905,'0.99','cos(Wᵀ e, Ŵᵀ e)'),(1071,'0.80','cos(Wᵀ e, Ŵᵀ A e)'),
+                          (1237,'0.24','‖Ŵᵀ A e‖ / ‖Wᵀ e‖'),(1403,'0.007 – 8.2','eigenvalues of ŴŴᵀ')]:
+        T(x,674,value,26,GOLD,True,SERIF,align='middle',w=164)
+        T(x,701,label,16,MUTED,align='middle',w=164)
+    T(750,748,'Teal arrows carry the unlabeled gradient; θ covers the encoder and decoder. Between B0 and B3 only the arrow into θ changes.',22,MUTED)
+    return p
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--out',type=Path,default=ROOT/'build'/'paper')
@@ -360,7 +427,7 @@ def main():
         ap.error('Output directory contains files. Choose a new directory or use --force.')
     out.mkdir(parents=True,exist_ok=True)
     book=ET.Element('mxfile',host='app.diagrams.net',compressed='false',type='device')
-    for draw in (framework,routes,experts,cosine,loop,gates):
+    for draw in (framework,routes,experts,cosine,loop,gates,cigg):
         p=draw(book)
         p.save(out)
     ET.indent(book)
