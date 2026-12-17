@@ -14,7 +14,7 @@ Run from the repository root. The launcher prints a plan unless given `--execute
 | R2 | Decoder features | Tied | 76.319% |
 | R2U | Decoder features | Independent | 75.794% |
 
-The table selects three of the nine completed runs in the [dated results snapshot](loop_unet_flare10_results.md). All use 10 labeled cases, 20 validation cases, seed 2026 and 75 × 500 supervised updates. R2 exceeds R2U by 0.525 percentage points at depth two. The three-, four- and five-pass comparisons favor independent weights in this snapshot, and the tied models fall monotonically with depth (shared five-step R5 is the lowest of the nine at 71.955%). The case-bootstrap intervals cover sampling of validation cases only.
+The table selects three of the nine completed runs in the [dated results snapshot](loop_unet_flare10_results.md). All use 10 labeled cases, 20 validation cases, seed 2026 and 75 × 500 supervised updates. R2 exceeds R2U by 0.525 percentage points at depth two. The three-, four- and five-pass comparisons favor independent weights in this snapshot, and the tied models fall monotonically with depth (shared five-step R5 is the lowest of the nine at 71.955%). The case-bootstrap intervals cover sampling of validation cases only. Every final-round figure and table in that record is paired with a best-round (`best.pth`) version; the conclusions are the same and only R2U and the untied five-pass model swap places.
 
 The L-series below also includes feature residuals, prediction feedback and bottleneck variants. Direct R-series comparisons use `recurrent_unet` and `stacked_unet`. Record the training depth and inference depth separately.
 
