@@ -7,7 +7,8 @@ labelnum: 4
 spacing: [1.0, 1.0, 1.0]
 crop_size: [32, 64, 64]
 val_patch_size: [32, 64, 64]
-epochs: 2
+# First Synapse validation is at zero-based epoch 2 for this smoke run.
+epochs: 3
 batch_size: 2
 lr: 0.001
 conf_thresh: 0.9
