@@ -1767,7 +1767,7 @@ def build_anomalies(arms, completed, pending, pairs, paired_cases, validation, c
                      + '。该指标跨病例累加体素数后计算，低值表示更少的真值器官体素被高置信判为背景。')
     best_done = [a for a in completed if A[a]['best_eval'] is not None]
     if len(best_done) < len(completed):
-        notes.append('没有最佳轮评估、未进入最佳轮图表的模型：'
+        notes.append('缺少最佳轮逐病例和推理深度评估的模型：'
                      + '、'.join(a for a in completed if a not in best_done) + '。')
     if best_done:
         dedicated = [a for a in best_done if A[a]['best_eval']['source'] == 'best.pth evaluation']
@@ -1911,8 +1911,9 @@ def _cost_vs_score(ax, arms, completed, pending, which: str = 'last') -> None:
     ax.set_xlim(0.8, max(9.9, max_h + 0.95))
     # keep the lowest score inside the axis (R5 ends below the default 72.3)
     y_min = min(72.3, np.floor((min(a[which]['mdice_pct'] for a in shown) - 0.45) * 2) / 2)
-    ax.set_ylim(y_min, 77.0)
-    ax.set_yticks([float(v) for v in np.arange(np.ceil(y_min), 77.0 + 1e-9, 1.0)])
+    y_max = max(77.0, np.ceil(max(a[which]['mdice_pct'] for a in shown) + 0.45))
+    ax.set_ylim(y_min, y_max)
+    ax.set_yticks([float(v) for v in np.arange(np.ceil(y_min), y_max + 1e-9, 1.0)])
     ax.set_xlabel('Training hours')
     ax.set_ylabel('Final mDice (%)' if which == 'last' else 'Best-round mDice (%)')
     _style_axes(ax, 'both')
@@ -2291,13 +2292,16 @@ def render_figures(arms, completed, pending, pairs, paired_cases, figures_dir: P
         ('paired_cases.png', lambda p: fig_paired_cases(arms, completed, pending, pairs, paired_cases,
                                                         snapshot, p)),
     ]
-    # best-round counterparts of the exhibits that otherwise show the final epoch only
+    # Best scores and organ Dice come from training logs. Only depth and case
+    # comparisons need a separate checkpoint evaluation.
+    jobs += [
+        ('organs_best.png', lambda p: fig_organs(arms, completed, pending, snapshot, p, which='best')),
+        ('training_cost_best.png',
+         lambda p: fig_training_cost_best(arms, completed, pending, snapshot, p)),
+    ]
     best_done = [a for a in completed if arms[a]['rep_best'] is not None]
     if best_done:
         jobs += [
-            ('organs_best.png', lambda p: fig_organs(arms, best_done, pending, snapshot, p, which='best')),
-            ('training_cost_best.png',
-             lambda p: fig_training_cost_best(arms, best_done, pending, snapshot, p)),
             ('inference_depth_best.png',
              lambda p: fig_inference_depth(arms, best_done, pending, snapshot, p, which='best')),
             ('paired_cases_best.png',
